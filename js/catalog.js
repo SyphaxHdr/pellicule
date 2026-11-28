@@ -316,6 +316,7 @@
     // boutique
     add({ id: 'premium', name: 'Premium', sub: 'Épique ou mieux garantie', glyph: '◆', hue: 280, price: 250, group: 'shop', special: 'gold', filter: function () { return true; } });
     add({ id: 'star', name: 'Tapis rouge', sub: 'Que des Rares ou mieux', glyph: '✧', hue: 0, price: 600, group: 'shop', special: 'star', filter: function () { return true; } });
+    list.forEach(function (b) { if (b.glyph && b.glyph.length === 1 && b.glyph.charCodeAt(0) > 0x2000) b.glyph += '\uFE0E'; });
     Cat.boosters = list;
     Cat.boosterById = {};
     list.forEach(function (b) { Cat.boosterById[b.id] = b; });
