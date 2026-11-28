@@ -31,6 +31,13 @@ const fs = require('fs');
   await page.click('.reveal', { force: true });
   await page.waitForTimeout(900);
   await shot('03b-revelation-carte');
+  for (let k = 0; k < 3; k++) { await page.click('.reveal', { force: true }); await page.waitForTimeout(700); }
+  await shot('03b2-miniatures');
+  await page.click('.thumbs button.th[data-v="0"]', { force: true });
+  await page.waitForTimeout(500);
+  await shot('03b3-revoir-miniature');
+  const thumbs = await page.$$eval('.thumbs button.th', (x) => x.length);
+  console.log('miniatures révélées:', thumbs);
   await page.click('#all');
   await page.waitForTimeout(800);
   await shot('03c-resume');
@@ -65,9 +72,8 @@ const fs = require('fs');
   const ids = await page.evaluate(() => {
     const own = Object.keys(Pellicule.State.data.cards);
     const film = own.find(id => id[0] === 'f' && Pellicule.Cat.byId[id].cast.length > 2) || own[0];
-    const person = Pellicule.Cat.people.find(p => !Pellicule.State.owned(p.id) && p.rarity >= 4).id;
-    const owned = own.find(id => id[0] === 'p');
-    return { film, person, owned };
+    const locked = Pellicule.Cat.films.find(p => !Pellicule.State.owned(p.id) && p.rarity >= 4).id;
+    return { film, locked };
   });
   for (const [k, id] of Object.entries(ids)) {
     await page.goto(url + '#/fiche/' + id); await page.waitForFunction(() => window.Pellicule.Cat.ready); await page.waitForTimeout(300);

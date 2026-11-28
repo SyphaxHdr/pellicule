@@ -33,17 +33,17 @@
       var seg = '<div class="seg"><button data-t="cartes" class="alt ' + (cs.tab === 'cartes' ? 'on' : '') + '">Cartes</button><button data-t="albums" class="alt ' + (cs.tab === 'albums' ? 'on' : '') + '">Albums</button></div>';
       if (cs.tab === 'albums') {
         t.innerHTML = '<div class="toolbar"><label class="search"><input type="search" id="q" placeholder="Rechercher un album…" value="' + B.esc(cs.q) + '"></label>' +
-          ['all:Tous', 'saga:Sagas', 'real:Filmographies', 'casting:Castings'].map(function (x) {
+          ['all:Tous', 'saga:Sagas', 'real:Filmographies', 'casting:Interprètes'].map(function (x) {
             var kv = x.split(':'); return '<button class="chip' + (cs.albumType === kv[0] ? ' on' : '') + '" data-at="' + kv[0] + '">' + kv[1] + '</button>';
           }).join('') + seg + '</div>';
         B.$$('[data-at]', t).forEach(function (b) { b.onclick = function () { cs.albumType = b.dataset.at; cs.page = 1; tools(); body(); }; });
       } else {
-        t.innerHTML = '<div class="toolbar"><label class="search"><input type="search" id="q" placeholder="Rechercher un film, une personne…" value="' + B.esc(cs.q) + '"></label>' +
+        t.innerHTML = '<div class="toolbar"><label class="search"><input type="search" id="q" placeholder="Rechercher un film…" value="' + B.esc(cs.q) + '"></label>' +
           rdots(cs.rarity) +
           '<button class="chip' + (cs.filters ? ' on' : '') + '" id="flt">⚙ Filtres' + (cs.kind !== 'all' || cs.missing || cs.sort !== 'num' || cs.rarity > 5 ? ' <span class="badge" style="position:static;background:var(--acc);color:#fff">!</span>' : '') + '</button>' +
           '<button class="ibtn" id="rec" title="Recycler les doublons" style="width:44px;height:44px">♻</button>' + seg + '</div>' +
           (cs.filters ? '<div class="panel tight toolbar" style="margin-top:-4px">' +
-            '<select id="kind"><option value="all">Tout</option><option value="film">Films</option><option value="a">Acteurs & actrices</option><option value="d">Réalisation</option><option value="w">Scénario</option><option value="m">Musique</option></select>' +
+            '<select id="kind"><option value="all">Tous les genres</option>' + Cat.raw.genres.map(function (g, i) { return '<option value="g' + i + '">' + B.esc(g) + '</option>'; }).join('') + '</select>' +
             '<select id="sort"><option value="num">Popularité</option><option value="rarity">Rareté</option><option value="name">Nom</option><option value="year">Année</option><option value="recent">Obtention récente</option><option value="count">Exemplaires</option></select>' +
             '<label class="chip"><input type="checkbox" id="miss"' + (cs.missing ? ' checked' : '') + '> Afficher les manquantes</label>' +
             '<button class="chip' + (cs.rarity === 9 ? ' on' : '') + '" data-r="9">♻ Doublons</button><button class="chip' + (cs.rarity === 8 ? ' on' : '') + '" data-r="8">♥ Envies</button></div>' : '');
@@ -91,7 +91,7 @@
         if (cs.rarity >= 0 && cs.rarity <= 5 && c.rarity !== cs.rarity) return false;
         if (cs.rarity === 9 && (d.cards[c.id] || 0) < 2) return false;
         if (cs.kind === 'film' && c.kind !== 'film') return false;
-        if (/^[adwm]$/.test(cs.kind) && (c.kind !== 'person' || c.role !== cs.kind)) return false;
+        if (/^g\d+$/.test(cs.kind) && c.genres.indexOf(+cs.kind.slice(1)) < 0) return false;
         if (q && c.search.indexOf(q) < 0) return false;
         return true;
       });
@@ -116,7 +116,7 @@
         var shown = withP.slice(0, cs.page * 60);
         b.innerHTML = '<div class="count-line">' + B.fmt(al.length) + ' albums</div>' + (shown.length ? '<div class="games">' + shown.map(function (x) {
           var a = x.a, tot = a.cards.length, done = x.n >= tot;
-          var lbl = { saga: 'SAGA', real: 'FILMOGRAPHIE', casting: 'CASTING' }[a.type];
+          var lbl = { saga: 'SAGA', real: 'FILMOGRAPHIE', casting: 'INTERPRÈTE' }[a.type];
           return '<a class="album" href="#/album/' + a.id + '"><div class="stack">' + a.cards.slice(0, 6).map(function (id) { var c = Cat.byId[id]; return c ? B.cardHTML(c, { owned: S.owned(id) }) : ''; }).join('') + '</div>' +
             '<span class="kicker">' + lbl + (done ? ' · ✓ COMPLET' : '') + '</span><h3>' + B.esc(a.name) + '</h3>' +
             '<div class="bar"><i style="width:' + (x.n / tot * 100) + '%"></i></div><span class="mono sm mut">' + x.n + ' / ' + tot + '</span></a>';
@@ -150,7 +150,7 @@
     el.dataset.title = a.name;
     var n = a.cards.filter(function (id) { return S.owned(id); }).length;
     el.innerHTML = '<div class="crumbs"><a href="#/collection/albums">Albums</a><span>/</span>' + B.esc(a.name) + '</div>' +
-      '<div class="kicker" style="margin-top:16px">' + { saga: 'SAGA', real: 'FILMOGRAPHIE', casting: 'CASTING' }[a.type] + '</div><h1 class="h1">' + B.esc(a.name) + '</h1>' +
+      '<div class="kicker" style="margin-top:16px">' + { saga: 'SAGA', real: 'FILMOGRAPHIE', casting: 'INTERPRÈTE' }[a.type] + '</div><h1 class="h1">' + B.esc(a.name) + '</h1>' +
       '<div class="row" style="margin:8px 0 24px"><div class="bar" style="width:260px"><i style="width:' + (n / a.cards.length * 100) + '%"></i></div><b class="mono">' + n + ' / ' + a.cards.length + '</b>' +
       (n >= a.cards.length ? '<span class="chip on">✓ Album complet</span>' : '') + '</div>' +
       '<div class="cards" style="--cw:150px">' + a.cards.map(function (id) {
@@ -165,9 +165,9 @@
     el.dataset.title = 'Wiki';
     var PER = 90;
     var unlocked = S.uniqueCount();
-    el.innerHTML = '<div class="page-head"><div><div class="kicker">WIKI · ENCYCLOPÉDIE</div><div class="row" style="align-items:baseline"><h1 class="h1">Le wiki du cinéma</h1><span class="chip"><b class="mono">' + B.fmt(unlocked) + '</b>&nbsp;fiche' + (unlocked > 1 ? 's' : '') + ' débloquée' + (unlocked > 1 ? 's' : '') + ' sur ' + B.fmt(Cat.total) + '</span></div></div></div>' +
-      '<div class="toolbar"><label class="search"><input type="search" id="q" placeholder="Film, personne…" value="' + B.esc(ws.q) + '"></label>' +
-      '<div class="seg">' + [['all', 'Tout'], ['film', 'Films'], ['person', 'Personnes']].map(function (x) { return '<button class="alt ' + (ws.kind === x[0] ? 'on' : '') + '" data-k="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+    el.innerHTML = '<div class="page-head"><div><div class="kicker">WIKI · ENCYCLOPÉDIE</div><div class="row" style="align-items:baseline"><h1 class="h1">Le wiki des films</h1><span class="chip"><b class="mono">' + B.fmt(unlocked) + '</b>&nbsp;fiche' + (unlocked > 1 ? 's' : '') + ' débloquée' + (unlocked > 1 ? 's' : '') + ' sur ' + B.fmt(Cat.total) + '</span></div></div></div>' +
+      '<div class="toolbar"><label class="search"><input type="search" id="q" placeholder="Titre de film…" value="' + B.esc(ws.q) + '"></label>' +
+
       '<label class="chip"><input type="checkbox" id="only"' + (ws.only ? ' checked' : '') + '> Fiches débloquées seulement</label></div>' +
       '<div id="wl"></div><div class="center" style="margin-top:18px"><button class="btn ghost hidden" id="more">Afficher plus</button></div>';
     function list() {
@@ -282,7 +282,8 @@
     var same = [];
     if (c.kind === 'film') {
       if (c.saga >= 0) same = Cat.films.filter(function (f) { return f.saga === c.saga && f !== c; });
-      c.dir.concat(c.cast).forEach(function (pi) { var p = Cat.person(pi); if (p && p.card && same.indexOf(p) < 0) same.push(p); });
+      c.dir.forEach(function (pi) { var p = Cat.person(pi); if (p) p.credits.d.forEach(function (fi) { var f = Cat.films[fi]; if (f && f !== c && same.indexOf(f) < 0) same.push(f); }); });
+      c.cast.slice(0, 3).forEach(function (pi) { var p = Cat.person(pi); if (p) p.credits.a.slice(0, 6).forEach(function (fi) { var f = Cat.films[fi]; if (f && f !== c && same.indexOf(f) < 0) same.push(f); }); });
     } else same = Cat.filmsOf(c).map(function (x) { return x.film; });
     same = same.slice(0, 12);
     if (same.length) secs.push('<div class="fsec" id="univers"><div class="kicker">MÊME UNIVERS</div><h3 class="h3">' + (c.kind === 'film' ? 'Autour de ' : 'Les films de ') + B.esc(c.name) + '</h3><div class="cards" style="--cw:120px">' +

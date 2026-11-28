@@ -24,13 +24,31 @@ const out = path.join(__dirname, '..', 'data', 'catalog.js');
 
 function write(cat) {
   // les personnes sans carte n'ont pas besoin de description (allège le fichier)
-  cat.p.forEach(function (p) { if (!p[10]) p[2] = ''; });
+  // les personnes n'ont plus de carte (pas de photos de vraies personnes) : seuls les films en ont
+  cat.p.forEach(function (p) { p[10] = 0; p[2] = ''; });
+  // garde les affiches TMDB déjà trouvées par le workflow Affiches (sinon le jeu perdrait ses images)
+  try {
+    const old = fs.readFileSync(out, 'utf8');
+    const m = old.match(/PELLICULE_CATALOG_JSON = (".*");/s);
+    if (m) {
+      const prev = JSON.parse(JSON.parse(m[1]));
+      const byQ = new Map(prev.f.map(function (f) { return [f[0], f]; }));
+      let kept = 0;
+      cat.f.forEach(function (f) {
+        const o = byQ.get(f[0]);
+        if (!o) return;
+        if (!f[18] && o[18]) { f[18] = o[18]; kept++; }
+        if (!f[16] && o[16]) f[16] = o[16];
+      });
+      console.log('↺ ' + kept + ' affiches reprises de l’ancien catalogue');
+    }
+  } catch (e) { /* pas d'ancien catalogue */ }
   const json = JSON.stringify(cat);
   const js = '/* Catalogue Pellicule — généré le ' + new Date().toISOString() + ' depuis Wikidata (CC0). Ne pas modifier à la main. */\n' +
     'window.PELLICULE_CATALOG_JSON = ' + JSON.stringify(json) + ';\n';
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, js);
-  console.log('✔ ' + cat.f.length + ' films, ' + cat.p.length + ' personnes (' + cat.p.filter(function (p) { return p[10]; }).length + ' cartes) → ' +
+  console.log('✔ ' + cat.f.length + ' films, ' + cat.p.length + ' personnes, ' + cat.f.filter(function (f) { return f[17] || f[18]; }).length + ' films avec affiche → ' +
     path.relative(process.cwd(), out) + ' (' + (js.length / 1e6).toFixed(1) + ' Mo)');
 }
 

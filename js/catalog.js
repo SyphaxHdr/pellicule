@@ -35,16 +35,18 @@
 
   // Tirage par emplacement : [C, U, R, E, L, M]
   var SLOTS = {
-    base: [0.66, 0.24, 0.078, 0.02, 0.0018, 0.0002],
-    s4: [0, 0.74, 0.214, 0.04, 0.0052, 0.0008],
-    s5: [0, 0, 0.886, 0.10, 0.012, 0.002],
-    gold: [0, 0, 0, 0.85, 0.12, 0.03],
+    // emplacements 1-3 : Commune ou mieux · 4 : Peu commune ou mieux · 5 : Rare ou mieux
+    base: [0.70, 0.245, 0.05, 0.0045, 0.00045, 0.00005],
+    s4: [0, 0.80, 0.18, 0.018, 0.0018, 0.0002],
+    s5: [0, 0, 0.92, 0.07, 0.0085, 0.0015],
+    gold: [0, 0, 0, 0.88, 0.10, 0.02],
     starBase: [0, 0, 0.78, 0.18, 0.035, 0.005],
     starTop: [0, 0, 0.55, 0.35, 0.085, 0.015],
     myth: [0, 0, 0, 0, 0, 1]
   };
 
   var Cat = {
+    PEOPLE_CARDS: false,
     RARITIES: RARITIES, ROLES: ROLES, SLOTS: SLOTS, GENRE_COLORS: GENRE_COLORS, ROLE_COLORS: ROLE_COLORS,
     raw: null, cards: [], byId: {}, films: [], people: [], ready: false
   };
@@ -82,6 +84,11 @@
     var cards = [], byId = {};
     var P = raw.p, F = raw.f;
 
+    // seuls les films qui ont une affiche deviennent des cartes (si le catalogue a des affiches)
+    var withImg = F.filter(function (f) { return f[18] || f[17]; });
+    if (withImg.length >= 1000) F = withImg;
+    Cat.filmsTotal = raw.f.length;
+
     // personnes : index des crédits
     var credits = P.map(function () { return { d: [], w: [], m: [], a: [] }; });
     F.forEach(function (f, fi) {
@@ -116,6 +123,8 @@
         country: p[9], credits: cr, card: !!p[10]
       };
       if (c.card && !cinemaPerson(c.desc, cr)) c.card = false;
+      // pas de photo de personnes réelles : les personnes ne sont plus des cartes, seulement des noms dans les fiches
+      if (!Cat.PEOPLE_CARDS) c.card = false;
       var w = { d: cr.d.length * 2.5, w: cr.w.length * 2, m: cr.m.length * 2.2, a: cr.a.length };
       var role = 'a', best = -1;
       Object.keys(w).forEach(function (k) { if (w[k] > best) { best = w[k]; role = k; } });
@@ -248,21 +257,20 @@
       list.sort(function (a, b) { return (a.year || 9999) - (b.year || 9999); });
       albums.push({ id: 's' + s, type: 'saga', name: Cat.raw.sagas[s], cards: list.map(function (c) { return c.id; }) });
     });
-    // filmographies de réalisation
-    Cat.people.forEach(function (p) {
-      var list = p.credits.d.map(function (fi) { return Cat.films[fi]; }).filter(Boolean);
-      if (list.length < 3) return;
-      list.sort(function (a, b) { return (a.year || 9999) - (b.year || 9999); });
-      albums.push({ id: 'd' + p.id, type: 'real', name: 'Filmographie de ' + p.name, person: p.id, cards: [p.id].concat(list.map(function (c) { return c.id; })) });
-    });
-    // castings : un film + son équipe (cartes uniquement)
-    Cat.films.forEach(function (f) {
-      if (f.rarity < 3) return;
-      var ids = [f.id];
-      f.dir.concat(f.wri, f.mus, f.cast).forEach(function (pi) {
-        var p = Cat.personByIdx[pi]; if (p && p.card && ids.indexOf(p.id) < 0) ids.push(p.id);
-      });
-      if (ids.length >= 4) albums.push({ id: 'c' + f.id, type: 'casting', name: 'Casting : ' + f.name, film: f.id, cards: ids });
+    // filmographies : réalisation (3 films ou plus) et interprètes très présents (6 films ou plus)
+    var byP = Cat.personByIdx;
+    Object.keys(byP).forEach(function (pi) {
+      var p = byP[pi];
+      var dl = p.credits.d.map(function (fi) { return Cat.films[fi]; }).filter(Boolean);
+      if (dl.length >= 3) {
+        dl.sort(function (a, b) { return (a.year || 9999) - (b.year || 9999); });
+        albums.push({ id: 'd' + p.id, type: 'real', name: 'Filmographie de ' + p.name, person: p.id, cards: dl.map(function (c) { return c.id; }) });
+      }
+      var al = p.credits.a.map(function (fi) { return Cat.films[fi]; }).filter(Boolean);
+      if (al.length >= 6 && p.sl >= 30) {
+        al.sort(function (a, b) { return (a.year || 9999) - (b.year || 9999); });
+        albums.push({ id: 'a' + p.id, type: 'casting', name: 'Avec ' + p.name, person: p.id, cards: al.slice(0, 40).map(function (c) { return c.id; }) });
+      }
     });
     albums.forEach(function (a) {
       a.score = a.cards.reduce(function (s, id) { return s + (Cat.byId[id] ? Cat.byId[id].score : 0); }, 0) / a.cards.length;
@@ -428,17 +436,13 @@
     return Object.keys(map).map(function (k) { return map[k]; })
       .sort(function (a, b) { return (b.film.year || 0) - (a.film.year || 0); });
   };
+  // deux films sont liés s'ils partagent une saga ou quelqu'un (réalisation, scénario, musique, casting)
+  function crewOf(f) { return f._crew || (f._crew = f.dir.concat(f.wri, f.mus, f.cast)); }
   Cat.links = function (a, b) {
-    // vrai si une personne a travaillé sur un film (ou deux personnes sur un même film)
-    if (a.kind === 'film' && b.kind === 'person') return Cat.links(b, a);
-    if (a.kind === 'person' && b.kind === 'film') {
-      return a.credits.d.concat(a.credits.w, a.credits.m, a.credits.a).indexOf(b.fi) >= 0;
-    }
-    if (a.kind === 'person' && b.kind === 'person') {
-      var fa = a.credits.d.concat(a.credits.w, a.credits.m, a.credits.a);
-      var fb = b.credits.d.concat(b.credits.w, b.credits.m, b.credits.a);
-      for (var i = 0; i < fa.length; i++) if (fb.indexOf(fa[i]) >= 0) return true;
-    }
+    if (a.kind !== 'film' || b.kind !== 'film' || a === b) return false;
+    if (a.saga >= 0 && a.saga === b.saga) return true;
+    var ca = crewOf(a), cb = crewOf(b);
+    for (var i = 0; i < ca.length; i++) if (cb.indexOf(ca[i]) >= 0) return true;
     return false;
   };
   Cat.colors = function (c) {

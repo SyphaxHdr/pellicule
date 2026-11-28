@@ -5,9 +5,10 @@ name: Publication
 on:
   push:
     branches: [main]
-  # un commit fait par le workflow Catalogue ne déclenche pas « push » : on republie quand il se termine
+  # un commit fait par un workflow ne déclenche pas « push » : on republie quand Affiches se termine
+  # (Catalogue enchaîne toujours sur Affiches, donc on ne publie jamais un catalogue sans affiches)
   workflow_run:
-    workflows: [Catalogue, Affiches]
+    workflows: [Affiches]
     types: [completed]
   workflow_dispatch:
 
@@ -21,6 +22,7 @@ concurrency:
 jobs:
   build:
     name: build
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

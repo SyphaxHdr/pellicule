@@ -27,7 +27,7 @@
   function castFilms() {
     if (cache.cast) return cache.cast;
     cache.cast = knownFilms().filter(function (f) {
-      return f.cast.filter(function (pi) { var p = Cat.person(pi); return p && p.card; }).length >= 3;
+      return f.cast.filter(function (pi) { var p = Cat.person(pi); return p && p.sl >= 25; }).length >= 3;
     });
     return cache.cast;
   }
@@ -82,7 +82,7 @@
       while (opts.length < 4) { var x = B.pick(pool); if (opts.indexOf(x) < 0) opts.push(x); }
       var clues;
       if (mode === 'cast') {
-        var cast = f.cast.map(Cat.person).filter(function (p) { return p && p.card; }).slice(0, 3);
+        var cast = f.cast.map(Cat.person).filter(function (p) { return p && p.sl >= 25; }).sort(function (a, b) { return a.sl - b.sl; }).slice(-3);
         clues = cast.map(function (p) { return '★ ' + p.name; }).concat(['Indice : ' + f.genreName + ', ' + (f.decade ? 'années ' + String(f.decade).slice(2) : '')]);
       } else {
         clues = [f.genreName + (f.decade ? ' · années ' + (f.decade < 2000 ? String(f.decade).slice(2) : f.decade) : ''),
@@ -324,7 +324,7 @@
       var doneToday = d.games.daily['raid' + today];
       var src = mode === 'daily' ? dailyCards : Object.keys(d.cards).map(function (id) { return Cat.byId[id]; }).filter(Boolean).sort(function (a, b) { return b.stats.puissance - a.stats.puissance; }).slice(0, 200);
       box.innerHTML = '<div class="tabs"><button data-m="daily" class="' + (mode === 'daily' ? 'on' : '') + '">Raid du jour</button><button data-m="free" class="' + (mode === 'free' ? 'on' : '') + '">Raid libre (ta collection)</button></div>' +
-        (mode === 'daily' ? '<p class="muted">Les mêmes 8 cartes et les mêmes vagues pour tout le monde aujourd’hui. ' + (doneToday != null ? 'Ton score du jour : <b>' + doneToday + '</b> (seul le premier compte).' : 'Ton premier raid du jour compte au record.') + '</p>' : '<p class="muted">Choisis 5 cartes de ta collection. Bonus : +15 % d’attaque par lien de casting dans l’équipe, +10 % si 3 cartes partagent un genre.</p>') +
+        (mode === 'daily' ? '<p class="muted">Les mêmes 8 cartes et les mêmes vagues pour tout le monde aujourd’hui. ' + (doneToday != null ? 'Ton score du jour : <b>' + doneToday + '</b> (seul le premier compte).' : 'Ton premier raid du jour compte au record.') + '</p>' : '<p class="muted">Choisis 5 cartes de ta collection. Bonus : +15 % d’attaque par lien entre deux films (même saga, même réalisateur ou un acteur en commun), +10 % si 3 cartes partagent un genre.</p>') +
         (src.length < 5 ? '<div class="empty">Il te faut au moins 5 cartes. <a href="#/">Ouvre des boosters</a> !</div>' :
           '<div class="picker">' + src.map(function (c) { return '<div data-pick="' + c.id + '" style="cursor:pointer">' + B.cardHTML(c, { small: true, cls: sel.indexOf(c) >= 0 ? 'sel' : '' }) + '<div class="small center mono">⚔' + c.stats.atq + ' ♥' + c.stats.pv + '</div></div>'; }).join('') + '</div>' +
           '<div class="row" style="margin-top:12px"><b>' + sel.length + '/5</b><button class="btn" id="go"' + (sel.length === 5 ? '' : ' disabled') + '>Lancer le raid</button></div>');
@@ -411,7 +411,7 @@
           '<div class="hand">' + hand.map(function (c, i) { return '<div data-i="' + i + '" style="cursor:pointer">' + B.cardHTML(c, { cls: held[i] ? 'held' : '' }) + '<div class="center small">' + B.esc(c.genreName) + ' · ' + (c.decade || '?') + '</div></div>'; }).join('') + '</div>' +
           '<div class="panel tight" style="margin-top:14px"><b>' + B.esc(ev.combo) + '</b> · base ' + ev.base + ' × ' + ev.mult + (ev.links ? ' · ' + ev.links + ' lien' + (ev.links > 1 ? 's' : '') + ' de casting (+' + ev.links * 40 + ')' : '') + ' = <b>' + B.fmt(ev.score) + ' pts</b></div>' +
           '<div class="row" style="margin-top:12px">' + (left > 0 && !final ? '<button class="btn" id="redeal">Redistribuer</button>' : '') + (!final ? '<button class="btn ghost" id="stop">Valider la main</button>' : '') + '</div>' +
-          '<details style="margin-top:14px"><summary class="muted">Barème</summary><p class="small muted">Points de rareté : C 1, U 2, R 3, É 5, L 8, M 12 (×10). Paire de genre ×1,5 · Double paire ×2 · Brelan ×3 · Full ×4 · Flush de rareté ×4 · Suite de 5 décennies ×5 · Carré ×6 · Couleur ×8. Chaque lien de casting (un film et quelqu’un qui y a travaillé, ou deux personnes du même film) : +40.</p></details>';
+          '<details style="margin-top:14px"><summary class="muted">Barème</summary><p class="small muted">Points de rareté : C 1, U 2, R 3, É 5, L 8, M 12 (×10). Paire de genre ×1,5 · Double paire ×2 · Brelan ×3 · Full ×4 · Flush de rareté ×4 · Suite de 5 décennies ×5 · Carré ×6 · Couleur ×8. Chaque lien entre deux films (même saga, ou quelqu’un en commun : réalisation, scénario, musique, casting) : +40.</p></details>';
         B.$$('.tabs button', box).forEach(function (b) { b.onclick = function () { mode = b.dataset.m; start(); }; });
         B.$$('[data-i]', box).forEach(function (x) { x.onclick = function () { if (final) return; held[+x.dataset.i] = !held[+x.dataset.i]; render(); }; });
         var rd = B.$('#redeal', box); if (rd) rd.onclick = function () {

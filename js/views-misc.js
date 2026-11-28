@@ -109,12 +109,21 @@
     var pop = Cat.RARITIES.map(function (R, i) { return 'films classés #' + B.fmt(lo[i]) + ' à #' + B.fmt(hi[i]); });
     var ex = Cat.RARITIES.map(function (R, i) { return Cat.boosterById.mix.byR[i][0]; });
     el.innerHTML = '<div class="kicker">SYSTÈME DE RARETÉ</div><h1 class="h1">De Commune à Mythique</h1>' +
-      '<p class="lead">La rareté d’une carte dépend de sa popularité : plus un film ou une personne est connu dans le monde (nombre de Wikipédias qui en parlent, récompenses), plus sa carte est rare. Films et personnes sont classés séparément. Sur un petit catalogue : 3 % de Mythiques, 7 % de Légendaires, 15 % d’Épiques, 25 % de Rares ; sur un grand catalogue, les sommets sont plafonnés (250 films et 150 personnes Mythiques) pour rester de vraies légendes.</p>' +
+      '<p class="lead">La rareté d’une carte dépend de sa popularité : plus un film est connu dans le monde (nombre de Wikipédias qui en parlent, récompenses, box-office), plus sa carte est rare. Les sommets sont plafonnés : 250 Mythiques, 750 Légendaires, 2 500 Épiques et 12 000 Rares, le reste se partage entre Peu communes et Communes. Seuls les films qui ont une affiche ont une carte.</p>' +
       '<div class="cards" style="--cw:190px">' + Cat.RARITIES.map(function (R, i) {
         var c = ex[i];
         return '<div>' + (c ? B.cardHTML(c, { link: true }) : '') + '<div style="margin-top:8px"><span class="rname" style="--rc:' + R.color + '">' + R.name + '</span><div class="small muted">Popularité : ' + pop[i] + '<br>' + desc[i] + '<br>' + B.fmt(Cat.countByRarity[i]) + ' cartes</div></div></div>';
       }).join('') + '</div>' +
       '<div class="grid2 section"><div class="panel"><h3 class="h3">Composition d’un booster</h3><p>5 cartes par booster.</p><dl class="kv"><dt>Cartes 1 à 3</dt><dd>Commune ou mieux</dd><dt>Carte 4</dt><dd>Peu commune ou mieux</dd><dt>Carte 5</dt><dd>Rare ou mieux, garantie</dd></dl>' +
+      '<h3 class="h3" style="margin-top:14px">Chances par booster</h3><table class="table">' + (function () {
+        var T = Cat.SLOTS, slots = [T.base, T.base, T.base, T.s4, T.s5];
+        return Cat.RARITIES.map(function (R, r) {
+          if (r < 2) return '';
+          var none = slots.reduce(function (m, t) { var p = 0; for (var k = r; k < 6; k++) p += t[k]; return m * (1 - p); }, 1);
+          var p1 = 1 - none, every = p1 > 0 ? Math.round(1 / p1) : 0;
+          return '<tr><td><span class="rname" style="--rc:' + R.color + '">' + R.name + ' ou mieux</span></td><td><b>' + (p1 * 100).toFixed(p1 < .01 ? 2 : 1).replace('.', ',') + ' %</b></td><td class="muted">≈ 1 booster sur ' + B.fmt(every) + '</td></tr>';
+        }).join('');
+      })() + '</table><p class="small muted">Hors booster doré (1 sur 10) et pitié. Dans une ouverture, les cartes se révèlent de la plus commune à la plus rare.</p>' +
       '<p><b>Pitié :</b> au 250e booster sans Mythique, la 5e carte est forcément Mythique. Le compteur repart à zéro à chaque Mythique.</p>' +
       '<p><b>Booster doré :</b> chaque 10e booster standard contient une Épique ou mieux. Le pack du jour est toujours doré.</p>' +
       '<p><b>Booster divin :</b> 1 chance sur 2 000 d’avoir 5 Épiques ou mieux d’un coup, dont une Mythique garantie.</p></div>' +
@@ -129,13 +138,13 @@
     var m = Cat.raw.meta || {};
     el.innerHTML = '<div class="kicker">RÈGLES · <span class="slate">GÉNÉRIQUE</span></div><h1 class="h1">Règles & infos</h1>' +
       '<div class="grid2"><div class="panel"><h3 class="h3">Comment jouer</h3>' +
-      '<p>Tu reçois un booster gratuit toutes les 10 minutes (jusqu’à 10 en stock), plus le pack du jour. Chaque booster contient 5 cartes : des films, des acteurs et actrices, des réalisateurs et réalisatrices, des scénaristes et des compositeurs.</p>' +
+      '<p>Tu reçois un booster gratuit toutes les 10 minutes (jusqu’à 10 en stock), plus le pack du jour. Chaque booster contient 5 cartes de films, révélées de la plus commune à la plus rare. Les acteurs, réalisateurs, scénaristes et compositeurs apparaissent sur les fiches des films et dans les albums.</p>' +
       '<p>Complète des albums (sagas, filmographies, castings), recycle tes doublons en pop-corn, achète et vends au marché, joue aux mini-jeux pour gagner des tickets, et fais une Renaissance quand ta collection est bien remplie.</p>' +
       '<p><b>Stats :</b> chaque carte a des PV, une attaque, une défense et une vitesse calculées à partir de vraies données (popularité, prix et nominations, box-office, durée, carrière) puis multipliées selon la rareté.</p></div>' +
       '<div class="panel"><h3 class="h3">Ce qui est simulé</h3><p>Pellicule tourne entièrement dans ton navigateur, sans serveur : ta partie est enregistrée localement. Les vendeurs et enchérisseurs du marché sont des personnages simulés. Les échanges entre vrais amis passent par des codes à copier-coller.</p>' +
       '<p>Le jeu est fait pour s’amuser : pas d’argent réel, pas de vente de cartes ou de comptes.</p></div></div>' +
-      '<div class="panel section"><h3 class="h3">Les données</h3><p>Tous les films et personnes viennent de <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a>, la base de connaissances libre de Wikimedia (licence CC0). Les affiches viennent de TMDB (chemins stockés dans le catalogue, images servies par le CDN de TMDB) et de Wikimedia Commons (images libres). Les personnes n’ont pas de photo : leurs cartes ont un portrait graphique.</p>' +
-      '<dl class="kv"><dt>Catalogue</dt><dd>' + B.fmt(Cat.films.length) + ' films · ' + B.fmt(Cat.people.length) + ' personnes · ' + B.fmt(Cat.total) + ' cartes</dd>' +
+      '<div class="panel section"><h3 class="h3">Les données</h3><p>Tous les films et leurs équipes viennent de <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a>, la base de connaissances libre de Wikimedia (licence CC0). Les affiches viennent de TMDB (chemins stockés dans le catalogue, images servies par le CDN de TMDB) et de Wikimedia Commons (images libres). Seuls les films avec une affiche sont gardés comme cartes.</p>' +
+      '<dl class="kv"><dt>Catalogue</dt><dd>' + B.fmt(Cat.films.length) + ' films avec affiche · ' + B.fmt(Cat.total) + ' cartes · ' + B.fmt(Cat.people.length) + ' personnes citées</dd>' +
       '<dt>Construit le</dt><dd>' + (m.built ? new Date(m.built).toLocaleString('fr-FR') : '—') + '</dd><dt>Seuil de popularité</dt><dd>' + (m.minSitelinks || '?') + ' Wikipédias minimum</dd>' +
       '<dt>Source chargée</dt><dd>' + (B.catalogSource === 'local' ? 'catalogue construit dans ce navigateur' : 'catalogue fourni avec le site') + '</dd></dl>' +
       '<p><a href="#/catalogue">Gérer le catalogue →</a></p></div>';
@@ -206,7 +215,7 @@
       '<p class="mut">Pour charger les affiches manquantes, colle une clé API TMDB gratuite (<a class="link-acc" target="_blank" rel="noopener" href="https://www.themoviedb.org/settings/api">themoviedb.org → Paramètres → API</a>). Elle reste dans ce navigateur.</p>' +
       '<div class="row"><input type="password" id="tk" class="grow" placeholder="Clé API v3 ou jeton de lecture v4" value="' + B.esc(key) + '"><button class="btn" id="tks">Enregistrer</button></div>' +
       (B.Img.badKey ? '<p style="color:var(--acc)">TMDB a refusé cette clé.</p>' : '') +
-      '<p class="sm dim" style="margin-top:12px">This product uses the TMDB API but is not endorsed or certified by TMDB. Les personnes n’ont pas de photo : leurs cartes gardent un portrait graphique.</p></div>' +
+      '<p class="sm dim" style="margin-top:12px">This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div>' +
       '<div class="panel"><h3 class="h3">Ta partie</h3><p class="mut">Ta partie est enregistrée dans ce navigateur.</p><div class="row"><button class="btn ghost" id="exp">Exporter</button><a class="btn ghost" href="#/profil">Importer / réinitialiser</a></div></div></div>';
     B.$('#tks', el).onclick = function () { B.Img.setKey(B.$('#tk', el).value); B.Img.badKey = false; B.toast('Clé enregistrée : les affiches vont se charger au fil de la navigation', 'good'); B.route(); };
     B.$('#exp', el).onclick = function () { B.exportSave(); };

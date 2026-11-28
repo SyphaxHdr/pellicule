@@ -72,6 +72,31 @@
   }
   BO.start = function (b, how) { location.hash = '#/ouvrir/' + b.id + (how === 'daily' ? '/jour' : ''); };
 
+  // ---------------------------------------------------------------- effets « juicy »
+  var FX_N = [6, 10, 16, 30, 48, 80];
+  function burst(host, color, n, opts) {
+    opts = opts || {};
+    var r = host.getBoundingClientRect();
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var cols = opts.rainbow ? ['#ff4d2e', '#f5c518', '#3fbf7f', '#4d9bff', '#b072ff', '#ff4d9e'] : [color, '#ffffff', color];
+    for (var i = 0; i < n; i++) {
+      var p = document.createElement('i');
+      p.className = 'pt' + (Math.random() < 0.3 ? ' star' : '');
+      var ang = Math.random() * Math.PI * 2, dist = (opts.dist || 160) * (0.4 + Math.random());
+      p.style.left = cx + 'px'; p.style.top = cy + 'px';
+      p.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
+      p.style.setProperty('--dy', Math.sin(ang) * dist - 40 + 'px');
+      p.style.setProperty('--s', (4 + Math.random() * 7).toFixed(1) + 'px');
+      p.style.setProperty('--c', cols[i % cols.length]);
+      p.style.animationDuration = (650 + Math.random() * 700) + 'ms';
+      document.body.appendChild(p);
+      setTimeout(function (x) { x.remove(); }.bind(null, p), 1500);
+    }
+  }
+  function shake(el, strong) { el.classList.remove('jolt', 'jolt2'); void el.offsetWidth; el.classList.add(strong ? 'jolt2' : 'jolt'); }
+  function flash(color) { var f = B.h('<div class="flash" style="background:' + (color || '#fff') + '"></div>'); document.body.appendChild(f); setTimeout(function () { f.remove(); }, 750); }
+  B.fx = { burst: burst, shake: shake, flash: flash };
+
   // ---------------------------------------------------------------- page d'ouverture (comme /ouvrir sur Kyara)
   B.views.open = function (el, params) {
     var b = Cat.boosterById[params[0]];
@@ -82,7 +107,7 @@
     document.body.appendChild(page);
     document.body.style.overflow = 'hidden';
     B.onLeave(function () { page.remove(); document.body.style.overflow = ''; });
-    var mult = 1, results = [], idx = 0, stage = 'pack';
+    var mult = 1, results = [], idx = 0, view = -1, stage = 'pack', busy = false, curShown = false;
     var how = daily ? 'daily' : b.price ? 'shop' : 'free';
 
     function top() {
@@ -109,65 +134,108 @@
       B.$$('.mult button', page).forEach(function (x) { x.onclick = function () { mult = +x.dataset.m; render(); }; });
     }
     function doOpen() {
+      if (busy) return;
       var n = Math.min(how === 'daily' ? 1 : mult, available());
       if (n <= 0) { B.toast(BO.can(b, how).why || 'Plus de booster disponible', 'bad'); return; }
+      busy = true;
       results = []; var specials = [];
       for (var i = 0; i < n; i++) {
         var o = BO.open(b, how);
         if (!o) break;
-        o.results.forEach(function (r) { results.push(r); });
+        // comme dans Pokémon : la plus rare se révèle en dernier
+        o.results.slice().sort(function (x, y) { return x.card.rarity - y.card.rarity; }).forEach(function (r) { results.push(r); });
         if (o.divine) specials.push('BOOSTER DIVIN'); else if (o.pity) specials.push('MYTHIQUE GARANTIE'); else if (o.golden && how !== 'daily') specials.push('BOOSTER DORÉ');
       }
       B.refreshHeader();
       page.dataset.special = specials[0] || '';
-      idx = 0;
+      idx = 0; view = -1; curShown = false;
+      var best = results.reduce(function (m, r) { return Math.max(m, r.card.rarity); }, 0);
       var pk = B.$('.pk', page);
-      if (pk) { pk.classList.add('torn'); setTimeout(function () { stage = results.length > 5 ? 'grid' : 'reveal'; render(); }, 520); }
-      else { stage = results.length > 5 ? 'grid' : 'reveal'; render(); }
-    }
-    function flash(r) {
-      if (r.card.rarity >= 4) { var f = B.h('<div class="flash"></div>'); document.body.appendChild(f); setTimeout(function () { f.remove(); }, 750); }
+      var go = function () { busy = false; stage = results.length > 5 ? 'grid' : 'reveal'; render(); };
+      if (!pk) return go();
+      // le sachet tremble (plus fort s'il cache une grosse carte), se déchire, puis éclate
+      pk.classList.add(best >= 4 ? 'charge2' : 'charge');
+      setTimeout(function () {
+        pk.classList.add('torn');
+        burst(pk, best >= 4 ? Cat.RARITIES[best].color : 'hsl(' + b.hue + ',90%,65%)', best >= 4 ? 40 : 18, { dist: 220 });
+        flash(best >= 4 ? Cat.RARITIES[best].color + '66' : '#ffffff55');
+      }, best >= 4 ? 900 : 600);
+      setTimeout(go, best >= 4 ? 1450 : 1100);
     }
     function label(r) {
       var R = Cat.RARITIES[r.card.rarity];
       return '<div class="nm">' + B.esc(r.card.name) + '</div><div class="sm"><span class="rname" style="--rc:' + R.color + '">' + R.name + '</span> · ' +
         (r.isNew ? '<b style="color:var(--acc)">Nouvelle carte !</b>' : '<span class="mut">déjà ×' + S.count(r.card.id) + '</span>') + (r.eveil ? ' · <b>Director’s Cut</b>' : '') + '</div>';
     }
+    function thumbs() {
+      return '<div class="thumbs">' + results.map(function (x, i) {
+        if (i < idx || (i === idx && curShown)) return '<button class="th' + (i === view ? ' on' : '') + '" data-v="' + i + '" title="' + B.esc(x.card.name) + '">' + B.cardHTML(x.card) + '</button>';
+        return '<span class="th' + (i === idx ? ' cur' : '') + '">' + B.cardBackHTML(b.hue) + '</span>';
+      }).join('') + '</div>';
+    }
+    function bindThumbs() {
+      B.$$('.thumbs [data-v]', page).forEach(function (t) {
+        t.onclick = function (e) { e.stopPropagation(); var v = +t.dataset.v; view = view === v ? -1 : v; render(); };
+      });
+    }
+    function revealFx(r, card) {
+      var R = Cat.RARITIES[r.card.rarity], rr = r.card.rarity;
+      burst(card, R.color, FX_N[rr], { rainbow: rr === 5, dist: 140 + rr * 40 });
+      if (rr >= 3) page.classList.add('rays-on');
+      page.style.setProperty('--ray', R.color);
+      if (rr >= 4) { shake(page, rr === 5); flash(rr === 5 ? '#ffffff' : '#fff3c0'); }
+      if (rr === 5) setTimeout(function () { burst(card, R.color, 60, { rainbow: true, dist: 320 }); }, 250);
+    }
     function render() {
       var spec = page.dataset.special ? '<span class="special-banner">' + page.dataset.special + '</span>' : '';
+      page.classList.remove('rays-on');
       if (stage === 'pack') {
-        page.innerHTML = top() + '<div class="stage"><div class="pk">' + B.packHTML(b, { title: daily ? 'Pack du jour' : null }) + '</div>' +
+        page.innerHTML = top() + '<div class="stage"><div class="pk">' + B.packHTML(b, { title: daily ? 'Pack du jour' : null }) + '<span class="glare"></span></div>' +
           '<div class="hint">Clique sur le booster pour le déchirer</div>' + multHTML() + openBtn('Ouvrir') +
           '<div class="hint mono">Mythique garantie dans ' + Math.max(1, PITY - S.data.opened.sincePity) + ' boosters au plus · ' + Math.max(1, GOLD_EVERY - S.data.opened.sinceGolden) + ' avant le doré</div></div>';
         B.$('.pk', page).onclick = doOpen; B.$('#go', page).onclick = doOpen; bindMult();
       } else if (stage === 'reveal') {
-        var r = results[idx];
-        page.innerHTML = top() + '<div class="stage">' + spec + '<div class="reveal"><div class="flip tease r' + r.card.rarity + '"><div class="glow"></div><div class="face">' + B.cardBackHTML(b.hue) + '</div><div class="face front">' + B.cardHTML(r.card, { lg: true, eveil: r.eveil }) + '</div></div></div>' +
-          '<div class="rev-label" id="lbl"></div>' +
-          '<div class="pips">' + results.map(function (x, i) { return '<i class="' + (i < idx ? 'done' : i === idx ? 'cur' : '') + '" style="--rc:' + Cat.RARITIES[x.card.rarity].color + '"></i>'; }).join('') + '</div>' +
-          '<div class="row" style="justify-content:center"><span class="hint">Touche la carte pour la retourner</span><button class="btn ghost sm" id="all">Tout révéler</button></div>' +
-          '<div class="hint mono">Espace : suivante · Échap : tout révéler</div></div>';
+        var showing = view >= 0 ? results[view] : results[idx];
+        var done = view >= 0 || curShown, peek = view >= 0;
+        var r = showing, R = Cat.RARITIES[r.card.rarity];
+        page.innerHTML = top() + '<div class="stage">' + spec + '<div class="rv-wrap" style="--rc:' + R.color + '"><div class="rays"></div>' +
+          '<div class="reveal' + (done ? ' still' : '') + '"><div class="flip' + (done ? ' shown' : ' tease r' + r.card.rarity) + '"><div class="glow"></div><div class="face">' + B.cardBackHTML(b.hue) + '</div><div class="face front">' + B.cardHTML(r.card, { lg: true, eveil: r.eveil }) + '</div></div></div></div>' +
+          '<div class="rev-label" id="lbl">' + (done ? label(r) : '') + '</div>' + thumbs() +
+          '<div class="row" style="justify-content:center">' + (peek ? '<button class="btn ghost sm" id="back">Revenir à la carte en cours</button>' : '<span class="hint">' + (done ? 'Touche la carte pour passer à la suivante' : 'Touche la carte pour la retourner') + '</span>') + '<button class="btn ghost sm" id="all">Tout révéler</button></div>' +
+          '<div class="hint mono">Espace : suivante · Échap : tout révéler · touche une miniature pour la revoir</div></div>';
+        if (done) page.classList.toggle('rays-on', r.card.rarity >= 3);
         var fl = B.$('.flip', page);
-        B.$('.reveal', page).onclick = step;
+        bindThumbs();
+        var bk = B.$('#back', page); if (bk) bk.onclick = function () { view = -1; render(); };
         B.$('#all', page).onclick = function () { stage = 'summary'; render(); };
+        B.$('.reveal', page).onclick = step;
         function step() {
+          if (view >= 0) { view = -1; render(); return; }
           if (!fl.classList.contains('shown')) {
-            fl.classList.add('shown'); fl.classList.remove('tease'); flash(r);
+            fl.classList.add('shown'); fl.classList.remove('tease'); curShown = true;
             B.$('#lbl', page).innerHTML = label(r);
-            var pip = B.$$('.pips i', page)[idx]; pip.className = 'done';
-          } else { idx++; if (idx >= results.length) stage = 'summary'; render(); }
+            revealFx(r, fl);
+            var t = B.$('.thumbs', page); t.outerHTML = thumbs(); bindThumbs();
+          } else { idx++; curShown = false; if (idx >= results.length) stage = 'summary'; render(); }
         }
         page.step = step;
       } else if (stage === 'grid') {
-        page.innerHTML = top() + '<div class="stage">' + spec + '<div class="hint">' + results.length / 5 + ' boosters · ' + results.length + ' cartes</div><div class="grid-reveal">' + results.map(function (r) {
-          return '<div class="reveal" style="width:auto"><div class="flip tease r' + r.card.rarity + '"><div class="glow"></div><div class="face">' + B.cardBackHTML(b.hue) + '</div><div class="face front">' + B.cardHTML(r.card, { eveil: r.eveil }) + '</div></div></div>';
+        page.innerHTML = top() + '<div class="stage">' + spec + '<div class="hint">' + results.length / 5 + ' boosters · ' + results.length + ' cartes · touche une carte pour la retourner</div><div class="grid-reveal">' + results.map(function (r, i) {
+          return '<div class="reveal" style="width:auto;animation-delay:' + (i * 25) + 'ms"><div class="flip tease r' + r.card.rarity + '"><div class="glow"></div><div class="face">' + B.cardBackHTML(b.hue) + '</div><div class="face front">' + B.cardHTML(r.card, { eveil: r.eveil }) + '</div></div></div>';
         }).join('') + '</div><div class="row"><button class="btn" id="all">Tout révéler</button></div></div>';
         var flips = B.$$('.flip', page);
-        flips.forEach(function (f, i) { f.parentNode.onclick = function () { if (!f.classList.contains('shown')) { f.classList.add('shown'); flash(results[i]); } }; });
+        function turn(i, fx) {
+          var f = flips[i]; if (f.classList.contains('shown')) return;
+          f.classList.add('shown'); f.classList.remove('tease');
+          var rr = results[i].card.rarity;
+          if (fx || rr >= 3) burst(f, Cat.RARITIES[rr].color, Math.round(FX_N[rr] / 2), { rainbow: rr === 5, dist: 90 + rr * 20 });
+          if (rr >= 4) shake(page, rr === 5);
+        }
+        flips.forEach(function (f, i) { f.parentNode.onclick = function () { turn(i, true); }; });
         B.$('#all', page).onclick = function () {
           var order = results.map(function (r, i) { return i; }).sort(function (a, c) { return results[a].card.rarity - results[c].card.rarity; });
-          order.forEach(function (i, k) { setTimeout(function () { if (!flips[i].classList.contains('shown')) { flips[i].classList.add('shown'); if (k === order.length - 1) flash(results[i]); } }, k * 70); });
-          setTimeout(function () { stage = 'summary'; render(); }, order.length * 70 + 1100);
+          order.forEach(function (i, k) { setTimeout(function () { turn(i); }, k * 80); });
+          setTimeout(function () { stage = 'summary'; render(); }, order.length * 80 + 1300);
         };
         page.step = function () { B.$('#all', page).click(); };
       } else {
@@ -175,15 +243,15 @@
         var shown = results.slice().sort(function (a, c) { return a.card.rarity - c.card.rarity; });
         var n = shown.length, many = n > 5;
         page.innerHTML = top() + '<div class="stage">' + spec +
-          (many ? '<div class="grid-reveal">' + shown.map(function (r) { return '<div>' + B.cardHTML(r.card, { link: true, eveil: r.eveil, fresh: r.isNew }) + '</div>'; }).join('') + '</div>' :
+          (many ? '<div class="grid-reveal">' + shown.map(function (r, i) { return '<div class="fly" style="--d:' + (i * 30) + 'ms">' + B.cardHTML(r.card, { link: true, eveil: r.eveil, fresh: r.isNew }) + '</div>'; }).join('') + '</div>' :
             '<div class="fanout">' + shown.map(function (r, i) {
               var a = (i - (n - 1) / 2) * 7, y = Math.abs(i - (n - 1) / 2) * 12;
-              return '<div style="transform:rotate(' + a + 'deg) translateY(' + y + 'px)">' + B.cardHTML(r.card, { link: true, eveil: r.eveil, fresh: r.isNew }) + '</div>';
+              return '<div class="fly" style="--d:' + (i * 90) + 'ms;--a:' + a + 'deg;--y:' + y + 'px">' + B.cardHTML(r.card, { link: true, eveil: r.eveil, fresh: r.isNew }) + '</div>';
             }).join('') + '</div>') +
           (goals ? '<a class="goals" href="#/missions"><b>' + goals + ' objectif' + (goals > 1 ? 's' : '') + ' atteint' + (goals > 1 ? 's' : '') + '</b><span class="mut">Missions et succès</span><span class="btn sm" style="height:28px">Réclamer</span></a>' : '') +
           multHTML() +
           '<div class="row" style="justify-content:center">' + openBtn('Ouvrir un autre') + '<a class="btn ghost" href="#/">Changer de booster</a><a class="btn ghost" href="#/collection">Voir la collection</a></div></div>';
-        var g = B.$('#go', page); if (g) g.onclick = function () { stage = 'pack'; page.dataset.special = ''; render(); setTimeout(doOpen, 50); };
+        var g = B.$('#go', page); if (g) g.onclick = function () { stage = 'pack'; page.dataset.special = ''; render(); setTimeout(doOpen, 60); };
         bindMult();
         B.$$('.card[role="link"]', page).forEach(function (c) { c.addEventListener('click', function () { page.remove(); }); });
         page.step = null;
