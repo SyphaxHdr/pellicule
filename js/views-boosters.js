@@ -60,134 +60,189 @@
     return { booster: b, results: res, golden: golden, divine: divine, pity: pity };
   };
 
-  // ---------------------------------------------------------------- animation d'ouverture
-  BO.play = function (opening, onDone) {
-    var b = opening.booster;
-    var wrap = B.h('<div class="opening"></div>');
-    document.body.appendChild(wrap);
-    var tag = opening.divine ? '<span class="special-banner">BOOSTER DIVIN</span>' : opening.pity ? '<span class="special-banner">MYTHIQUE GARANTIE</span>' : opening.golden ? '<span class="special-banner">BOOSTER DORÉ</span>' : '';
-    wrap.innerHTML = '<div class="title">' + B.esc(b.name) + '</div>' + tag +
-      '<div class="pack-tear"><div class="pack" style="--bh:' + b.hue + '"><div class="brand">PELLICULE</div><div class="glyph">' + B.esc(b.glyph) + '</div>' +
-      '<div><div class="pname">' + B.esc(b.name) + '</div><div class="psub">5 cartes</div></div></div></div>' +
-      '<div class="muted">Clique sur le booster pour le déchirer</div>';
-    var close = function () { wrap.remove(); B.refreshHeader(); if (onDone) onDone(); };
-    var pk = B.$('.pack-tear', wrap);
-    var go = function () {
-      pk.onclick = null;
-      pk.classList.add('torn');
-      setTimeout(function () { reveal(); }, 500);
-    };
-    pk.onclick = go;
-    function reveal() {
-      var res = opening.results;
-      // ordre de révélation : du moins rare au plus rare
-      var order = res.map(function (r, i) { return i; });
-      wrap.innerHTML = '<div class="title">' + B.esc(b.name) + '</div>' + tag +
-        '<div class="stage">' + res.map(function (r) {
-          return '<div class="flip tease r' + r.card.rarity + '"><div class="glow"></div><div class="face">' + B.cardBackHTML(b.hue) + '</div>' +
-            '<div class="face front">' + B.cardHTML(r.card, { eveil: r.eveil }) + '</div></div>';
-        }).join('') + '</div>' +
-        '<div class="labels">' + res.map(function () { return '<div></div>'; }).join('') + '</div>' +
-        '<div class="row"><button class="btn ghost" id="revAll">Tout révéler</button><button class="btn hidden" id="again">Encore un</button><button class="btn ghost hidden" id="done">Terminé</button></div>';
-      var flips = B.$$('.flip', wrap), labels = B.$$('.labels > div', wrap);
-      var shown = 0;
-      function show(i) {
-        if (flips[i].classList.contains('shown')) return;
-        flips[i].classList.add('shown');
-        var r = res[i], R = Cat.RARITIES[r.card.rarity];
-        labels[i].innerHTML = '<span class="rname" style="--rc:' + R.color + '">' + R.name + '</span>' +
-          (r.isNew ? ' · <b style="color:var(--red2)">Nouvelle !</b>' : ' · <span class="muted">×' + S.count(r.card.id) + '</span>') +
-          (r.eveil ? '<br><b>Director’s Cut !</b>' : '');
-        if (r.card.rarity >= 4) { var f = B.h('<div class="flash"></div>'); document.body.appendChild(f); setTimeout(function () { f.remove(); }, 800); }
-        shown++;
-        if (shown === res.length) finish();
+  // ---------------------------------------------------------------- sachet de booster
+  B.packHTML = function (b, opts) {
+    opts = opts || {};
+    return '<div class="pack dark" style="--bh:' + b.hue + '"><span class="brand">PELLICULE</span><span class="emb">' + B.esc(b.glyph) + '</span>' +
+      '<span class="pn">' + B.esc(opts.title || b.name) + '</span><span class="ps">' + B.esc(b.sub) + '</span><span class="pc">5 cartes</span></div>';
+  };
+  function priceLabel(b, isDaily) {
+    if (isDaily) return S.data.dailyPack === B.today() ? 'Demain' : 'Offert';
+    return b.price ? b.price + ' 🍿' : 'Gratuit';
+  }
+  BO.start = function (b, how) { location.hash = '#/ouvrir/' + b.id + (how === 'daily' ? '/jour' : ''); };
+
+  // ---------------------------------------------------------------- page d'ouverture (comme /ouvrir sur Kyara)
+  B.views.open = function (el, params) {
+    var b = Cat.boosterById[params[0]];
+    if (!b) return B.views.notfound(el);
+    var daily = params[1] === 'jour';
+    el.dataset.title = 'Ouvrir ' + b.name;
+    var page = B.h('<div class="open-page" style="--bh:' + b.hue + '"></div>');
+    document.body.appendChild(page);
+    document.body.style.overflow = 'hidden';
+    B.onLeave(function () { page.remove(); document.body.style.overflow = ''; });
+    var mult = 1, results = [], idx = 0, stage = 'pack';
+    var how = daily ? 'daily' : b.price ? 'shop' : 'free';
+
+    function top() {
+      return '<div class="bar-top"><a href="#/" class="btn ghost sm">‹ Boosters</a><div class="t"><span class="g">' + B.esc(b.glyph) + '</span>' + B.esc(daily ? 'Pack du jour : ' + b.name : b.name) + '</div>' +
+        '<div class="wallet" style="height:36px">' + S.data.stock.n + ' 🎬<span class="sep"></span><span class="cur">' + B.fmt(S.data.popcorn) + ' 🍿</span></div></div>' +
+        '<div class="wm">' + B.esc(b.glyph) + '</div>';
+    }
+    function available() {
+      if (how === 'daily') return S.data.dailyPack === B.today() ? 0 : 1;
+      if (how === 'shop') return Math.floor(S.data.popcorn / b.price);
+      S.tickStock(); return S.data.stock.n;
+    }
+    function openBtn(label) {
+      var n = available(), can = n > 0;
+      var sub = how === 'daily' ? (can ? 'Offert aujourd’hui' : 'Revient demain') : how === 'shop' ? (b.price * Math.min(mult, Math.max(n, 1))) + ' 🍿' : 'Gratuit · ' + n + ' restant' + (n > 1 ? 's' : '');
+      if (!can && how === 'free') sub = 'Prochain dans ' + B.duration(S.nextFreeIn());
+      return '<button class="btn lg" id="go"' + (can ? '' : ' disabled') + '>' + label + '<span class="sub">' + sub + '</span></button>';
+    }
+    function multHTML() {
+      if (how === 'daily') return '';
+      return '<div class="mult">' + [1, 5, 10].map(function (m) { return '<button data-m="' + m + '" class="' + (m === mult ? 'on' : '') + '">×' + m + '</button>'; }).join('') + '</div>';
+    }
+    function bindMult() {
+      B.$$('.mult button', page).forEach(function (x) { x.onclick = function () { mult = +x.dataset.m; render(); }; });
+    }
+    function doOpen() {
+      var n = Math.min(how === 'daily' ? 1 : mult, available());
+      if (n <= 0) { B.toast(BO.can(b, how).why || 'Plus de booster disponible', 'bad'); return; }
+      results = []; var specials = [];
+      for (var i = 0; i < n; i++) {
+        var o = BO.open(b, how);
+        if (!o) break;
+        o.results.forEach(function (r) { results.push(r); });
+        if (o.divine) specials.push('BOOSTER DIVIN'); else if (o.pity) specials.push('MYTHIQUE GARANTIE'); else if (o.golden && how !== 'daily') specials.push('BOOSTER DORÉ');
       }
-      flips.forEach(function (f, i) { f.onclick = function () { show(i); }; });
-      B.$('#revAll', wrap).onclick = function () {
-        order.forEach(function (i, k) { setTimeout(function () { show(i); }, k * 180); });
-      };
-      function finish() {
-        B.$('#revAll', wrap).classList.add('hidden');
-        var again = B.$('#again', wrap), done = B.$('#done', wrap);
-        done.classList.remove('hidden');
-        var how = opening.how === 'daily' ? null : opening.how;
-        var can = how ? BO.can(b, how) : { ok: false };
-        if (can.ok) {
-          again.classList.remove('hidden');
-          again.textContent = how === 'shop' ? 'Encore un (' + b.price + ' 🍿)' : 'Encore un (' + S.data.stock.n + ' restants)';
-          again.onclick = function () {
-            var o = BO.open(b, how);
-            wrap.remove();
-            if (o) { o.how = how; BO.play(o, onDone); } else close();
-          };
+      B.refreshHeader();
+      page.dataset.special = specials[0] || '';
+      idx = 0;
+      var pk = B.$('.pk', page);
+      if (pk) { pk.classList.add('torn'); setTimeout(function () { stage = results.length > 5 ? 'grid' : 'reveal'; render(); }, 520); }
+      else { stage = results.length > 5 ? 'grid' : 'reveal'; render(); }
+    }
+    function flash(r) {
+      if (r.card.rarity >= 4) { var f = B.h('<div class="flash"></div>'); document.body.appendChild(f); setTimeout(function () { f.remove(); }, 750); }
+    }
+    function label(r) {
+      var R = Cat.RARITIES[r.card.rarity];
+      return '<div class="nm">' + B.esc(r.card.name) + '</div><div class="sm"><span class="rname" style="--rc:' + R.color + '">' + R.name + '</span> · ' +
+        (r.isNew ? '<b style="color:var(--acc)">Nouvelle carte !</b>' : '<span class="mut">déjà ×' + S.count(r.card.id) + '</span>') + (r.eveil ? ' · <b>Director’s Cut</b>' : '') + '</div>';
+    }
+    function render() {
+      var spec = page.dataset.special ? '<span class="special-banner">' + page.dataset.special + '</span>' : '';
+      if (stage === 'pack') {
+        page.innerHTML = top() + '<div class="stage"><div class="pk">' + B.packHTML(b, { title: daily ? 'Pack du jour' : null }) + '</div>' +
+          '<div class="hint">Clique sur le booster pour le déchirer</div>' + multHTML() + openBtn('Ouvrir') +
+          '<div class="hint mono">Mythique garantie dans ' + Math.max(1, PITY - S.data.opened.sincePity) + ' boosters au plus · ' + Math.max(1, GOLD_EVERY - S.data.opened.sinceGolden) + ' avant le doré</div></div>';
+        B.$('.pk', page).onclick = doOpen; B.$('#go', page).onclick = doOpen; bindMult();
+      } else if (stage === 'reveal') {
+        var r = results[idx];
+        page.innerHTML = top() + '<div class="stage">' + spec + '<div class="reveal"><div class="flip tease r' + r.card.rarity + '"><div class="glow"></div><div class="face">' + B.cardBackHTML(b.hue) + '</div><div class="face front">' + B.cardHTML(r.card, { lg: true, eveil: r.eveil }) + '</div></div></div>' +
+          '<div class="rev-label" id="lbl"></div>' +
+          '<div class="pips">' + results.map(function (x, i) { return '<i class="' + (i < idx ? 'done' : i === idx ? 'cur' : '') + '" style="--rc:' + Cat.RARITIES[x.card.rarity].color + '"></i>'; }).join('') + '</div>' +
+          '<div class="row" style="justify-content:center"><span class="hint">Touche la carte pour la retourner</span><button class="btn ghost sm" id="all">Tout révéler</button></div>' +
+          '<div class="hint mono">Espace : suivante · Échap : tout révéler</div></div>';
+        var fl = B.$('.flip', page);
+        B.$('.reveal', page).onclick = step;
+        B.$('#all', page).onclick = function () { stage = 'summary'; render(); };
+        function step() {
+          if (!fl.classList.contains('shown')) {
+            fl.classList.add('shown'); fl.classList.remove('tease'); flash(r);
+            B.$('#lbl', page).innerHTML = label(r);
+            var pip = B.$$('.pips i', page)[idx]; pip.className = 'done';
+          } else { idx++; if (idx >= results.length) stage = 'summary'; render(); }
         }
-        done.onclick = close;
-        // les cartes révélées renvoient vers leur fiche
-        B.$$('.flip .front .card', wrap).forEach(function (c) {
-          c.setAttribute('role', 'link');
-          c.addEventListener('click', function () { wrap.remove(); B.refreshHeader(); });
-        });
+        page.step = step;
+      } else if (stage === 'grid') {
+        page.innerHTML = top() + '<div class="stage">' + spec + '<div class="hint">' + results.length / 5 + ' boosters · ' + results.length + ' cartes</div><div class="grid-reveal">' + results.map(function (r) {
+          return '<div class="reveal" style="width:auto"><div class="flip tease r' + r.card.rarity + '"><div class="glow"></div><div class="face">' + B.cardBackHTML(b.hue) + '</div><div class="face front">' + B.cardHTML(r.card, { eveil: r.eveil }) + '</div></div></div>';
+        }).join('') + '</div><div class="row"><button class="btn" id="all">Tout révéler</button></div></div>';
+        var flips = B.$$('.flip', page);
+        flips.forEach(function (f, i) { f.parentNode.onclick = function () { if (!f.classList.contains('shown')) { f.classList.add('shown'); flash(results[i]); } }; });
+        B.$('#all', page).onclick = function () {
+          var order = results.map(function (r, i) { return i; }).sort(function (a, c) { return results[a].card.rarity - results[c].card.rarity; });
+          order.forEach(function (i, k) { setTimeout(function () { if (!flips[i].classList.contains('shown')) { flips[i].classList.add('shown'); if (k === order.length - 1) flash(results[i]); } }, k * 70); });
+          setTimeout(function () { stage = 'summary'; render(); }, order.length * 70 + 1100);
+        };
+        page.step = function () { B.$('#all', page).click(); };
+      } else {
+        var goals = B.Missions ? B.Missions.claimableCount() : 0;
+        var shown = results.slice().sort(function (a, c) { return a.card.rarity - c.card.rarity; });
+        var n = shown.length, many = n > 5;
+        page.innerHTML = top() + '<div class="stage">' + spec +
+          (many ? '<div class="grid-reveal">' + shown.map(function (r) { return '<div>' + B.cardHTML(r.card, { link: true, eveil: r.eveil, fresh: r.isNew }) + '</div>'; }).join('') + '</div>' :
+            '<div class="fanout">' + shown.map(function (r, i) {
+              var a = (i - (n - 1) / 2) * 7, y = Math.abs(i - (n - 1) / 2) * 12;
+              return '<div style="transform:rotate(' + a + 'deg) translateY(' + y + 'px)">' + B.cardHTML(r.card, { link: true, eveil: r.eveil, fresh: r.isNew }) + '</div>';
+            }).join('') + '</div>') +
+          (goals ? '<a class="goals" href="#/missions"><b>' + goals + ' objectif' + (goals > 1 ? 's' : '') + ' atteint' + (goals > 1 ? 's' : '') + '</b><span class="mut">Missions et succès</span><span class="btn sm" style="height:28px">Réclamer</span></a>' : '') +
+          multHTML() +
+          '<div class="row" style="justify-content:center">' + openBtn('Ouvrir un autre') + '<a class="btn ghost" href="#/">Changer de booster</a><a class="btn ghost" href="#/collection">Voir la collection</a></div></div>';
+        var g = B.$('#go', page); if (g) g.onclick = function () { stage = 'pack'; page.dataset.special = ''; render(); setTimeout(doOpen, 50); };
+        bindMult();
+        B.$$('.card[role="link"]', page).forEach(function (c) { c.addEventListener('click', function () { page.remove(); }); });
+        page.step = null;
       }
     }
+    function key(e) {
+      if (e.code === 'Space' && page.step) { e.preventDefault(); page.step(); }
+      if (e.key === 'Escape' && stage === 'reveal') { stage = 'summary'; render(); }
+    }
+    document.addEventListener('keydown', key);
+    B.onLeave(function () { document.removeEventListener('keydown', key); });
+    render();
   };
 
-  BO.start = function (b, how) {
-    var can = BO.can(b, how);
-    if (!can.ok) { B.toast(can.why, 'bad'); return; }
-    var o = BO.open(b, can.how || how);
-    if (!o) { B.toast('Impossible d’ouvrir ce booster', 'bad'); return; }
-    o.how = can.how || how;
-    B.refreshHeader();
-    BO.play(o, function () { if (/^#\/?$|^#\/boosters/.test(location.hash) || !location.hash) B.route(); });
-  };
-
-  // ---------------------------------------------------------------- page d'accueil
+  // ---------------------------------------------------------------- accueil
   B.views.home = function (el) {
     el.dataset.title = 'Boosters';
     var d = S.data;
     var daily = Cat.dailyBooster();
     var limited = Cat.boosterById.saison;
     var heroes = [];
-    heroes.push({ b: daily, kicker: 'PACK DU JOUR · GRATUIT', title: daily.name, text: 'Un booster offert chaque jour, thème différent, Épique ou mieux garantie.', how: 'daily', btn: d.dailyPack === B.today() ? 'Déjà ouvert · revient demain' : 'Ouvrir le pack du jour', disabled: d.dailyPack === B.today() });
+    var dailyDone = d.dailyPack === B.today();
+    heroes.push({ b: daily, kicker: 'PACK DU JOUR · GRATUIT', title: daily.name, text: 'Un booster offert chaque jour, thème différent, Épique garantie.', how: 'daily', btn: dailyDone ? 'Revient demain' : 'Ouvrir le pack du jour', disabled: dailyDone, hc: 'var(--gold)' });
     if (limited && (!limited.until || limited.until > Date.now())) {
-      heroes.push({ b: limited, kicker: 'ÉDITION LIMITÉE · JUSQU’AU 1ER JANVIER', title: limited.name, text: 'Les films sortis récemment et leurs talents. Gratuit avec ton stock de boosters.', how: 'free', btn: 'Ouvrir un booster gratuit' });
+      heroes.push({ b: limited, kicker: 'ÉDITION LIMITÉE · JUSQU’AU 1ER JANVIER', title: limited.name, text: 'Les films de l’année et leurs talents. Gratuit avec ton stock de boosters.', how: 'free', btn: 'Ouvrir un booster gratuit', hc: 'var(--acc)' });
     }
-    heroes.push({ b: Cat.boosterById.mix, kicker: 'BOOSTER DORÉ', title: 'Tous les ' + GOLD_EVERY + ' boosters', text: 'Chaque 10e booster contient une Épique ou mieux. Au 250e sans Mythique, la 5e carte est forcément Mythique.', how: 'free', btn: 'Ouvrir un Mix ciné' });
-
     var heroIdx = 0;
     el.innerHTML =
       '<section class="hero" id="hero"></section>' +
-      '<div class="chips-strip" id="chips"></div>' +
-      '<section class="section steps">' +
-      '<div><div class="n">01</div><h3>Ouvre tes boosters</h3><p>Des boosters gratuits se rechargent toute la journée (1 toutes les 10 min, 10 max). Le pop-corn en débloque d’autres.</p></div>' +
-      '<div><div class="n">02</div><h3>Complète tes albums</h3><p>Sagas, filmographies, castings : chaque album se remplit. Les doublons s’échangent ou se recyclent en pop-corn.</p></div>' +
-      '<div><div class="n">03</div><h3>Débloque les fiches</h3><p>Une carte obtenue ouvre sa fiche : casting, équipe, récompenses, box-office, stats et cote au marché.</p></div>' +
-      '</section>' +
-      '<section class="section"><div class="kicker">SCÈNE 1 · PRISE 1</div><h2 class="h2">Choisis ton booster</h2>' +
-      '<div class="tabs" id="btabs"></div>' +
-      '<div class="booster-zone"><div class="packs" id="packs"></div><aside class="detail panel" id="bdetail"></aside></div></section>' +
-      '<section class="section"><div class="kicker">EN DIRECT · TES GROS TIRAGES</div><h2 class="h2">Légendaires et Mythiques</h2><div class="feed" id="feed"></div></section>' +
-      '<section class="section"><div class="row between"><div><div class="kicker">HÔTEL DES VENTES</div><h2 class="h2">Ça se termine bientôt</h2></div><a href="#/marche/encheres">Tout le marché →</a></div><div class="market-grid" id="soon"></div></section>';
+      '<div class="qrow" id="chips"></div>' +
+      '<div class="band" style="margin-top:28px"><div class="steps">' +
+      '<div><div class="n">01</div><h3>Ouvre tes boosters</h3><p>Des boosters gratuits se rechargent tout au long de la journée. Le pop-corn en débloque d’autres.</p></div>' +
+      '<div><div class="n">02</div><h3>Complète tes albums</h3><p>Chaque saga, filmographie et casting est un album. Les doublons s’échangent ou se recyclent en pop-corn.</p></div>' +
+      '<div><div class="n">03</div><h3>Débloque le wiki</h3><p>Une carte obtenue ouvre la fiche du film ou de la personne : casting, équipe, récompenses et cote au marché.</p></div>' +
+      '</div></div>' +
+      '<section class="section"><div class="sec-head"><h2 class="h2">Choisis ton booster</h2><div class="seg" id="btabs"></div></div>' +
+      '<div class="packs" id="packs"></div><div class="panel bdetail" id="bdetail"></div></section>' +
+      '<div class="band"><div class="kicker"><span class="live"></span>EN DIRECT · LÉGENDAIRES ET MYTHIQUES</div><h2 class="h2">Gros tirages</h2><div class="hscroll" id="feed"></div></div>' +
+      '<section class="section"><div class="sec-head"><h2 class="h2">Ça se termine bientôt</h2><a class="link-acc" href="#/marche/encheres">Tout le marché</a></div><div class="soon" id="soon"></div></section>';
 
     function renderHero() {
       var h = heroes[heroIdx];
       var hero = B.$('#hero', el);
-      hero.style.setProperty('--hh', h.b.hue);
-      var top = h.b.byR[5].concat(h.b.byR[4]);
-      var sample = top.filter(function (c) { return c.kind === 'film'; }).slice(0, 2).concat(top.filter(function (c) { return c.kind === 'person'; }).slice(0, 1));
-      if (sample.length < 3) sample = top.slice(0, 3);
-      sample = [sample[1], sample[0], sample[2]].filter(Boolean);
-      hero.innerHTML = '<div><div class="kicker">' + h.kicker + '</div><div class="big">' + B.esc(h.title) + '</div><p class="lead">' + h.text + '</p>' +
-        '<div class="row"><button class="btn lg red" id="heroGo"' + (h.disabled ? ' disabled' : '') + '>' + h.btn + '</button><a class="btn ghost" href="#/booster/' + h.b.id + '">Voir le booster</a></div>' +
-        '<div class="hero-dots">' + heroes.map(function (x, i) { return '<i data-i="' + i + '" class="' + (i === heroIdx ? 'on' : '') + '"></i>'; }).join('') + '</div></div>' +
-        '<div class="cards-fan">' + sample.map(function (c, i) {
-          return '<div style="position:absolute;left:calc(50% - 75px + ' + ((i - 1) * 70) + 'px);top:' + (i === 1 ? 0 : 18) + 'px;width:150px;transform:rotate(' + ((i - 1) * 8) + 'deg)">' + B.cardHTML(c, { link: true }) + '</div>';
+      hero.style.setProperty('--hc', h.hc);
+      var top = h.b.byR[5].concat(h.b.byR[4], h.b.byR[3]).filter(function (c) { return c.kind === 'film' && B.Img.has(c); });
+      if (top.length < 3) top = h.b.byR[5].concat(h.b.byR[4]);
+      var sample = top.slice(0, 3);
+      hero.innerHTML = '<div><div class="kicker">' + h.kicker + '</div><div class="big">' + B.esc(h.title) + '</div><p>' + h.text + '</p>' +
+        '<div class="row"><button class="btn lg" id="heroGo"' + (h.disabled ? ' disabled' : '') + '>' + h.btn + '</button><a class="btn ghost lg" style="font-family:var(--disp)" href="#/booster/' + h.b.id + '">Voir le booster</a></div>' +
+        '<div class="dots">' + heroes.map(function (x, i) { return '<i data-i="' + i + '" class="' + (i === heroIdx ? 'on' : '') + '"></i>'; }).join('') + '</div></div>' +
+        '<div class="fan">' + sample.map(function (c, i) {
+          var pos = [[30, 26, -9], [0, 0, 0], [-30, 22, 9]][i];
+          return '<div style="left:calc(50% - 75px + ' + (pos[0] * -3.2) + 'px);top:' + pos[1] + 'px;transform:rotate(' + pos[2] + 'deg);z-index:' + (i === 1 ? 3 : 1) + '">' + B.cardHTML(c, { link: true }) + '</div>';
         }).join('') + '</div>';
       B.$('#heroGo', hero).onclick = function () { BO.start(h.b, h.how); };
-      B.$$('.hero-dots i', hero).forEach(function (i) { i.onclick = function () { heroIdx = +i.dataset.i; renderHero(); }; });
+      B.$$('.dots i', hero).forEach(function (i) { i.onclick = function () { heroIdx = +i.dataset.i; renderHero(); }; });
     }
     renderHero();
-    B.every(9000, function () { heroIdx = (heroIdx + 1) % heroes.length; renderHero(); });
+    if (heroes.length > 1) B.every(8000, function () { heroIdx = (heroIdx + 1) % heroes.length; renderHero(); });
 
     function renderChips() {
       S.tickStock();
@@ -195,82 +250,83 @@
       var claim = B.Missions ? B.Missions.claimableCount() : 0;
       var st = B.Missions ? B.Missions.streakInfo() : { day: 0, claimable: false };
       B.$('#chips', el).innerHTML =
-        '<div class="qchip"><span class="ico" style="color:var(--red2)">箱</span><div><b>' + d.stock.n + '/' + S.FREE_MAX + '</b><div class="small muted">' + (d.stock.n >= S.FREE_MAX ? 'stock plein' : 'prochain dans ' + B.duration(S.nextFreeIn())) + '</div></div></div>' +
-        '<a class="qchip" href="#/missions"><span class="ico" style="color:var(--green)">✔</span><div><b>' + claim + '</b><div class="small muted">récompense' + (claim > 1 ? 's' : '') + ' à récupérer</div></div></a>' +
-        '<a class="qchip" href="#/missions"><span class="ico" style="color:var(--violet)">連</span><div><b>J' + st.day + '/7</b><div class="small muted">' + (st.claimable ? 'connexion à récupérer' : 'série de connexion') + '</div></div></a>' +
-        '<div class="qchip"><span class="ico" style="color:var(--gold)">金</span><div><b>' + Math.max(1, GOLD_EVERY - o.sinceGolden) + '</b><div class="small muted">avant le booster doré</div></div></div>' +
-        '<div class="qchip"><span class="ico" style="color:var(--pink)">神</span><div><b>' + Math.max(1, PITY - o.sincePity) + '</b><div class="small muted">avant Mythique sûre</div></div></div>';
+        '<div class="qchip" style="--qc:var(--acc)"><span class="g">箱</span><b>' + d.stock.n + '/' + S.FREE_MAX + '</b><span class="lbl">' + (d.stock.n >= S.FREE_MAX ? 'boosters gratuits · stock plein' : 'boosters · +1 dans ' + B.duration(S.nextFreeIn())) + '</span></div>' +
+        '<a class="qchip" href="#/missions" style="--qc:var(--ok)"><span class="g">✔</span><b>' + claim + '</b><span class="lbl">récompense' + (claim > 1 ? 's' : '') + ' à récupérer</span>' + (claim ? '<span class="btn">Récupérer</span>' : '') + '</a>' +
+        '<a class="qchip" href="#/missions" style="--qc:var(--E)"><span class="g">連</span><b>J' + st.day + '/7</b><span class="lbl">connexion</span>' + (st.claimable ? '<span class="btn">Récupérer</span>' : '') + '</a>' +
+        '<div class="qchip" style="--qc:var(--gold)"><span class="g">金</span><b>' + Math.max(1, GOLD_EVERY - o.sinceGolden) + '</b><span class="lbl">avant le booster doré</span></div>' +
+        '<div class="qchip" style="--qc:var(--M)"><span class="g">神</span><b>' + Math.max(1, PITY - o.sincePity) + '</b><span class="lbl">avant Mythique sûre</span></div>';
     }
     renderChips();
     B.every(1000, renderChips);
 
-    // onglets de boosters
     var groups = [['free', 'Gratuits'], ['genre', 'Genres'], ['decade', 'Époques'], ['limited', 'Du jour & limités'], ['shop', 'Boutique']];
-    var cur = 'free', sel = Cat.boosterById.mix;
+    var cur = 'free', sel = Cat.boosterById.mix, selDaily = false;
     function renderTabs() {
-      B.$('#btabs', el).innerHTML = groups.map(function (g) { return '<button data-g="' + g[0] + '" class="' + (g[0] === cur ? 'on' : '') + '">' + g[1] + '</button>'; }).join('');
+      B.$('#btabs', el).innerHTML = groups.map(function (g) { return '<button data-g="' + g[0] + '" class="' + (g[0] === cur ? 'on' : '') + '">' + g[1] + (g[0] === 'limited' && !dailyDone ? '<span class="ping"></span>' : '') + '</button>'; }).join('');
       B.$$('#btabs button', el).forEach(function (bt) { bt.onclick = function () { cur = bt.dataset.g; renderTabs(); renderPacks(); }; });
     }
     function packsOf(g) {
       if (g === 'limited') return [daily].concat(limited ? [limited] : []);
       return Cat.boosters.filter(function (b) { return b.group === g; });
     }
-    function packHTML(b, isDaily) {
-      var tagR = b.special === 'star' ? 'Rare+ partout' : (b.special === 'gold' || isDaily) ? 'Épique+ garantie' : 'Rare+ garantie';
-      var tagP = isDaily ? 'Du jour' : b.price ? b.price + ' 🍿' : 'Gratuit';
-      return '<div class="pack' + (b === sel ? ' on' : '') + '" data-id="' + b.id + '"' + (isDaily ? ' data-daily="1"' : '') + ' style="--bh:' + b.hue + '">' +
-        '<div class="brand">PELLICULE</div><div class="glyph">' + B.esc(b.glyph) + '</div>' +
-        '<div><div class="pname">' + B.esc(isDaily ? 'Pack du jour : ' + b.name : b.name) + '</div><div class="psub">' + B.esc(b.sub) + '</div>' +
-        '<div class="ptag"><span>5 cartes</span><span>' + tagP + '</span></div><div class="psub">' + tagR + '</div></div></div>';
-    }
-    var selDaily = false;
     function renderPacks() {
       var list = packsOf(cur);
-      B.$('#packs', el).innerHTML = list.map(function (b, i) { return packHTML(b, cur === 'limited' && i === 0); }).join('');
-      B.$$('#packs .pack', el).forEach(function (p) {
-        p.onclick = function () { sel = Cat.boosterById[p.dataset.id]; selDaily = !!p.dataset.daily; renderPacks(); renderDetail(); };
+      B.$('#packs', el).innerHTML = list.map(function (b, i) {
+        var isD = cur === 'limited' && i === 0;
+        var on = b === sel && isD === selDaily;
+        return '<div class="packw' + (on ? ' on' : '') + '" data-id="' + b.id + '"' + (isD ? ' data-daily="1"' : '') + ' style="--ry:' + ((i % 5) - 2) * 2 + 'deg">' +
+          B.packHTML(b, { title: isD ? 'Pack du jour' : null }) + '<span class="price' + (on ? ' free0' : '') + '">' + priceLabel(b, isD) + '</span></div>';
+      }).join('');
+      B.$$('#packs .packw', el).forEach(function (p) {
+        p.onclick = function () {
+          var nb = Cat.boosterById[p.dataset.id], nd = !!p.dataset.daily;
+          if (nb === sel && nd === selDaily) { BO.start(sel, selDaily ? 'daily' : sel.price ? 'shop' : 'free'); return; }
+          sel = nb; selDaily = nd; renderPacks();
+        };
       });
       renderDetail();
     }
     function renderDetail() {
-      var b = sel, how = selDaily ? 'daily' : null;
-      var can = BO.can(b, how || (b.price ? 'shop' : 'free'));
-      var names = ['Rare', 'Épique', 'Légendaire', 'Mythique'];
+      var b = sel, how = selDaily ? 'daily' : b.price ? 'shop' : 'free';
+      var can = BO.can(b, how);
       var golden = selDaily || b.special === 'gold';
       var odds = golden ? b.odds.atLeastGold : b.odds.atLeast;
+      var mini = [2, 3, 4, 5].map(function (r) { return '<i style="background:' + Cat.RARITIES[r].color + '"></i>'; }).join('');
+      var sub = how === 'daily' ? (can.ok ? 'Offert' : 'Demain') : how === 'shop' ? b.price + ' 🍿' : (d.stock.n > 0 ? 'Gratuit · ' + d.stock.n + ' restant' + (d.stock.n > 1 ? 's' : '') : 'Dans ' + B.duration(S.nextFreeIn()));
       B.$('#bdetail', el).innerHTML =
-        '<div class="kicker">' + (b.price ? 'BOUTIQUE' : 'GRATUIT') + '</div><h3 class="h2" style="margin-bottom:4px">' + B.esc(selDaily ? 'Pack du jour : ' + b.name : b.name) + '</h3><p class="muted" style="margin-top:0">' + B.esc(b.sub) + '</p>' +
-        '<dl class="kv"><dt>Cartes par booster</dt><dd><b>5</b></dd>' +
-        '<dt>Garantie</dt><dd><b>' + (b.special === 'star' ? 'Rare ou mieux partout' : golden ? 'Épique ou mieux' : 'Rare ou mieux') + '</b></dd>' +
-        '<dt>Avant Mythique sûre</dt><dd><b>' + Math.max(1, PITY - d.opened.sincePity) + '</b></dd>' +
-        '<dt>Avant le doré</dt><dd><b>' + Math.max(1, GOLD_EVERY - d.opened.sinceGolden) + '</b></dd></dl>' +
-        '<p><a href="#/booster/' + b.id + '">Voir les ' + B.fmt(b.count) + ' cartes →</a></p>' +
-        '<div class="kicker" style="margin:10px 0 8px">CHANCE PAR BOOSTER</div>' +
-        '<div class="odds">' + [2, 3, 4, 5].map(function (r, i) {
-          var R = Cat.RARITIES[r];
-          var p = Math.min(1, odds[r]);
-          return '<span class="rname" style="--rc:' + R.color + '">' + names[i] + '</span><div class="bar"><i style="width:' + Math.max(2, Math.min(100, p * 100)) + '%;background:' + R.color + '"></i></div><b>' + B.pct(p) + '</b>';
+        '<div class="head"><span class="g" style="border-color:hsl(' + b.hue + ',70%,60%);color:hsl(' + b.hue + ',80%,62%)">' + B.esc(b.glyph) + '</span><div><h3 class="h3" style="margin:0">' + B.esc(selDaily ? 'Pack du jour : ' + b.name : b.name) + '</h3><div class="mut">' + B.esc(b.sub) + '</div></div></div>' +
+        '<div class="boxes"><div><b>5</b><span>cartes par booster</span></div>' +
+        '<div><b style="color:' + (b.special === 'star' || !golden ? 'var(--R)' : 'var(--E)') + ';font-family:var(--disp);font-size:14px">' + (b.special === 'star' ? 'Rare' : golden ? 'Épique' : 'Rare') + '</b><span>' + (b.special === 'star' ? 'ou mieux, partout' : 'ou mieux, garantie') + '</span></div>' +
+        '<div><b style="color:var(--acc)">' + Math.max(1, PITY - d.opened.sincePity) + '</b><span>avant Mythique sûre</span></div>' +
+        '<div><b style="color:var(--gold)">' + Math.max(1, GOLD_EVERY - d.opened.sinceGolden) + '</b><span>avant le doré</span></div></div>' +
+        '<a class="see-all" href="#/booster/' + b.id + '"><span class="mini">' + mini + '</span>Voir les ' + B.fmt(b.count) + ' cartes</a>' +
+        '<div class="kicker" style="color:var(--mut);margin-bottom:10px">CHANCE PAR BOOSTER</div>' +
+        '<div class="odds">' + [2, 3, 4, 5].map(function (r) {
+          var R = Cat.RARITIES[r], p = Math.min(1, odds[r]);
+          return '<span class="nm" style="--rc:' + R.color + '">' + R.name + '</span><div class="bar" style="--rc:' + R.color + '"><i style="width:' + Math.max(1.5, p * 100) + '%"></i></div><span class="v">' + B.pct(p) + '</span>';
         }).join('') + '</div>' +
-        '<div style="margin-top:16px"><button class="btn lg" id="openSel" style="width:100%"' + (can.ok ? '' : ' disabled') + '>' +
-        (can.ok ? (selDaily ? 'Ouvrir le pack du jour' : b.price ? 'Acheter · ' + b.price + ' 🍿' : 'Ouvrir · ' + d.stock.n + ' restants') : B.esc(can.why)) + '</button></div>';
-      B.$('#openSel', el).onclick = function () { BO.start(b, selDaily ? 'daily' : b.price ? 'shop' : 'free'); };
+        '<button class="btn lg" id="openSel" style="width:100%"' + (can.ok ? '' : ' disabled') + '>Ouvrir<span class="sub">' + sub + '</span></button>';
+      B.$('#openSel', el).onclick = function () { BO.start(b, how); };
     }
     renderTabs(); renderPacks();
-    B.every(5000, function () { if (!document.querySelector('.opening')) renderDetail(); });
+    B.every(5000, renderDetail);
 
-    // fil des gros tirages
-    var feed = d.feed.slice(0, 12);
+    // gros tirages (les tiens)
+    var feed = d.feed.slice(0, 20);
+    var me = d.pseudo || 'Toi';
     B.$('#feed', el).innerHTML = feed.length ? feed.map(function (f) {
       var c = Cat.byId[f.id]; if (!c) return '';
-      var R = Cat.RARITIES[c.rarity];
-      return '<a class="feed-item" href="#/fiche/' + c.id + '">' + B.cardHTML(c) + '<div style="min-width:0"><div class="crow-name">' + B.esc(c.name) + '</div><div class="small"><span class="rname" style="--rc:' + R.color + '">' + R.name + '</span> · #' + String(c.num).padStart(4, '0') + '</div><div class="small muted">' + B.ago(f.t) + ' · ' + B.esc(f.how) + '</div></div></a>';
-    }).join('') : '<div class="empty" style="grid-column:1/-1">Tes cartes Légendaires et Mythiques apparaîtront ici.</div>';
+      return '<div class="pull">' + B.cardHTML(c, { link: true }) + '<div class="who2"><span class="av">' + B.esc(B.initials(me)) + '</span>' + B.esc(me) + '</div><div class="when">' + B.ago(f.t) + '</div></div>';
+    }).join('') : '<div class="empty" style="grid-column:1/-1;width:min(600px,85vw)">Tes cartes Légendaires et Mythiques apparaîtront ici.</div>';
 
     // enchères qui se terminent
     if (B.Market) {
-      var soon = B.Market.endingSoon(4);
-      B.$('#soon', el).innerHTML = soon.map(B.Market.auctionCard).join('') || '<div class="empty">Aucune enchère en cours.</div>';
-      B.Market.bindAuctionCards(B.$('#soon', el));
+      var soon = B.Market.endingSoon(6);
+      B.$('#soon', el).innerHTML = soon.map(function (a) {
+        var c = Cat.byId[a.card]; if (!c) return '';
+        var R = Cat.RARITIES[c.rarity];
+        return '<a href="#/marche/encheres">' + B.cardHTML(c) + '<div style="min-width:0"><div class="nm">' + B.esc(c.name) + '</div><div class="sm" style="color:' + R.color + '">' + R.name + ' · ' + a.bids + ' enchères</div><div class="pr">' + B.Market.currentBid(a) + ' 🍿</div><div class="tm">' + B.duration(a.end - Date.now()) + '</div></div></a>';
+      }).join('') || '<div class="empty">Aucune enchère en cours.</div>';
     }
   };
 
@@ -280,14 +336,15 @@
     if (!b) return B.views.notfound(el);
     el.dataset.title = b.name;
     var filt = -1, page = 1, PER = 120;
-    el.innerHTML = '<div class="crumbs"><a href="#/">Boosters</a> / ' + B.esc(b.name) + '</div>' +
-      '<div class="kicker">BOOSTER · ' + B.fmt(b.count) + ' CARTES</div><h1 class="h1">' + B.esc(b.name) + '</h1><p class="lead">' + B.esc(b.sub) + '. Les cartes grisées te manquent encore.</p>' +
-      '<div class="row" id="rf" style="margin-bottom:16px"></div><div class="cards" id="grid"></div><div class="center" style="margin-top:18px"><button class="btn ghost hidden" id="more">Afficher plus</button></div>';
+    el.innerHTML = '<div class="crumbs"><a href="#/">Boosters</a><span>/</span>' + B.esc(b.name) + '</div>' +
+      '<div class="page-head"><div><div class="kicker" style="margin-top:14px">BOOSTER · ' + B.fmt(b.count) + ' CARTES</div><h1 class="h1">' + B.esc(b.name) + '</h1><div class="mut">' + B.esc(b.sub) + '. Les cartes grisées te manquent encore.</div></div>' +
+      '<a class="btn lg" href="#/ouvrir/' + b.id + '">Ouvrir ce booster</a></div>' +
+      '<div class="toolbar" id="rf"></div><div class="cards" id="grid"></div><div class="center" style="margin-top:18px"><button class="btn ghost hidden" id="more">Afficher plus</button></div>';
     function chips() {
-      B.$('#rf', el).innerHTML = '<button class="chip' + (filt < 0 ? ' on' : '') + '" data-r="-1">Toutes</button>' + Cat.RARITIES.map(function (R, i) {
-        return '<button class="chip' + (filt === i ? ' on' : '') + '" data-r="' + i + '"><span class="rb" style="--rc:' + R.color + '">' + R.k + '</span>' + R.name + ' · ' + b.byR[i].length + '</button>';
-      }).join('');
-      B.$$('#rf .chip', el).forEach(function (c) { c.onclick = function () { filt = +c.dataset.r; page = 1; chips(); grid(); }; });
+      B.$('#rf', el).innerHTML = '<div class="rdots"><button class="all' + (filt < 0 ? ' on' : '') + '" data-r="-1">Toutes</button>' + Cat.RARITIES.map(function (R, i) {
+        return '<button class="' + (filt === i ? 'on' : '') + '" data-r="' + i + '" style="--rc:' + R.color + '" title="' + R.name + ' · ' + b.byR[i].length + '">' + R.k + '</button>';
+      }).join('') + '</div><span class="mono sm mut">' + B.fmt(filt < 0 ? b.count : b.byR[filt].length) + ' cartes</span>';
+      B.$$('#rf [data-r]', el).forEach(function (c) { c.onclick = function () { filt = +c.dataset.r; page = 1; chips(); grid(); }; });
     }
     function grid() {
       var list = filt < 0 ? b.pool : b.byR[filt];

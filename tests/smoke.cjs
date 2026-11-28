@@ -20,16 +20,31 @@ const fs = require('fs');
   const shot = async (name) => { await page.waitForTimeout(400); await page.screenshot({ path: path.join(shots, name + '.png') }); };
   await shot('01-accueil');
 
-  // ouvre un booster gratuit
+  // ouvre un booster gratuit (page d'ouverture comme Kyara)
   await page.click('#openSel');
-  await page.waitForSelector('.pack-tear');
+  await page.waitForSelector('.open-page .pk');
   await shot('02-booster-ferme');
-  await page.click('.pack-tear', { force: true });
-  await page.waitForSelector('#revAll');
-  await page.click('#revAll');
-  await page.waitForTimeout(1500);
-  await shot('03-booster-ouvert');
-  await page.click('#done');
+  await page.click('.open-page .pk', { force: true });
+  await page.waitForSelector('.reveal');
+  await page.waitForTimeout(600);
+  await shot('03a-revelation-dos');
+  await page.click('.reveal', { force: true });
+  await page.waitForTimeout(900);
+  await shot('03b-revelation-carte');
+  await page.click('#all');
+  await page.waitForTimeout(800);
+  await shot('03c-resume');
+  await page.click('text=Changer de booster');
+  await page.waitForTimeout(500);
+  // ×5
+  await page.goto(url + '#/ouvrir/films');
+  await page.waitForSelector('.open-page .mult');
+  await page.click('.mult button[data-m="5"]');
+  await page.click('#go');
+  await page.waitForSelector('.grid-reveal');
+  await page.click('#all'); await page.waitForTimeout(2200);
+  await shot('03d-x5-resume');
+  await page.goto(url + '#/');
 
   // ouvre 30 boosters par script pour remplir la collection
   await page.evaluate(() => {
@@ -38,7 +53,7 @@ const fs = require('fs');
     for (let i = 0; i < 60; i++) B.Boosters.open(B.Cat.boosterById[i % 3 ? 'mix' : 'films'], 'free');
   });
   const pages = ['#/collection', '#/collection/albums', '#/marche', '#/marche/vendre', '#/marche/encheres', '#/marche/echanges', '#/marche/activite',
-    '#/missions', '#/jouer', '#/profil', '#/renaissance', '#/raretes', '#/infos', '#/catalogue', '#/booster/acteurs'];
+    '#/missions', '#/jouer', '#/profil', '#/renaissance', '#/raretes', '#/infos', '#/catalogue', '#/booster/acteurs', '#/wiki', '#/reglages'];
   let i = 4;
   for (const h of pages) {
     await page.goto(url + h);

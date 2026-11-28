@@ -134,7 +134,7 @@
       '<p><b>Stats :</b> chaque carte a des PV, une attaque, une défense et une vitesse calculées à partir de vraies données (popularité, prix et nominations, box-office, durée, carrière) puis multipliées selon la rareté.</p></div>' +
       '<div class="panel"><h3 class="h3">Ce qui est simulé</h3><p>Pellicule tourne entièrement dans ton navigateur, sans serveur : ta partie est enregistrée localement. Les vendeurs et enchérisseurs du marché sont des personnages simulés. Les échanges entre vrais amis passent par des codes à copier-coller.</p>' +
       '<p>Le jeu est fait pour s’amuser : pas d’argent réel, pas de vente de cartes ou de comptes.</p></div></div>' +
-      '<div class="panel section"><h3 class="h3">Les données</h3><p>Tous les films et personnes viennent de <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a>, la base de connaissances libre de Wikimedia (licence CC0). Aucune affiche ni photo n’est utilisée : les visuels des cartes sont générés.</p>' +
+      '<div class="panel section"><h3 class="h3">Les données</h3><p>Tous les films et personnes viennent de <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a>, la base de connaissances libre de Wikimedia (licence CC0). Les affiches viennent de TMDB (chemins stockés dans le catalogue, images servies par le CDN de TMDB) et de Wikimedia Commons (images libres). Les personnes n’ont pas de photo : leurs cartes ont un portrait graphique.</p>' +
       '<dl class="kv"><dt>Catalogue</dt><dd>' + B.fmt(Cat.films.length) + ' films · ' + B.fmt(Cat.people.length) + ' personnes · ' + B.fmt(Cat.total) + ' cartes</dd>' +
       '<dt>Construit le</dt><dd>' + (m.built ? new Date(m.built).toLocaleString('fr-FR') : '—') + '</dd><dt>Seuil de popularité</dt><dd>' + (m.minSitelinks || '?') + ' Wikipédias minimum</dd>' +
       '<dt>Source chargée</dt><dd>' + (B.catalogSource === 'local' ? 'catalogue construit dans ce navigateur' : 'catalogue fourni avec le site') + '</dd></dl>' +
@@ -194,5 +194,21 @@
         B.$('#pmsg').innerHTML = '<span style="color:var(--red2)">Échec : ' + B.esc(err.message) + '</span> — Wikidata est peut-être surchargé, réessaie dans quelques minutes.';
       });
     };
+  };
+
+  // ---------------------------------------------------------------- réglages (affiches TMDB)
+  B.views.settings = function (el) {
+    el.dataset.title = 'Réglages';
+    var st = B.Img.stats(), key = B.Img.key();
+    el.innerHTML = '<div class="kicker">RÉGLAGES</div><h1 class="h1">Réglages</h1>' +
+      '<div class="grid2" style="margin-top:20px"><div class="panel"><h3 class="h3">Affiches des films</h3>' +
+      '<p class="mut">Les cartes de films affichent leur affiche. ' + B.fmt(st.tmdb) + ' films ont déjà une affiche TMDB et ' + B.fmt(st.commons) + ' une image libre de Wikimedia Commons, sur ' + B.fmt(st.films) + ' films.</p>' +
+      '<p class="mut">Pour charger les affiches manquantes, colle une clé API TMDB gratuite (<a class="link-acc" target="_blank" rel="noopener" href="https://www.themoviedb.org/settings/api">themoviedb.org → Paramètres → API</a>). Elle reste dans ce navigateur.</p>' +
+      '<div class="row"><input type="password" id="tk" class="grow" placeholder="Clé API v3 ou jeton de lecture v4" value="' + B.esc(key) + '"><button class="btn" id="tks">Enregistrer</button></div>' +
+      (B.Img.badKey ? '<p style="color:var(--acc)">TMDB a refusé cette clé.</p>' : '') +
+      '<p class="sm dim" style="margin-top:12px">This product uses the TMDB API but is not endorsed or certified by TMDB. Les personnes n’ont pas de photo : leurs cartes gardent un portrait graphique.</p></div>' +
+      '<div class="panel"><h3 class="h3">Ta partie</h3><p class="mut">Ta partie est enregistrée dans ce navigateur.</p><div class="row"><button class="btn ghost" id="exp">Exporter</button><a class="btn ghost" href="#/profil">Importer / réinitialiser</a></div></div></div>';
+    B.$('#tks', el).onclick = function () { B.Img.setKey(B.$('#tk', el).value); B.Img.badKey = false; B.toast('Clé enregistrée : les affiches vont se charger au fil de la navigation', 'good'); B.route(); };
+    B.$('#exp', el).onclick = function () { B.exportSave(); };
   };
 })(window.Pellicule = window.Pellicule || {});

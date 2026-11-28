@@ -280,7 +280,7 @@
         tasks.push(function () {
           return client.batch(part, function (b) {
             return 'SELECT ?f ?p ?v WHERE { ' + values(b) +
-              ' VALUES ?p { wdt:P57 wdt:P58 wdt:P86 wdt:P136 wdt:P179 wdt:P495 wdt:P166 wdt:P1411 wdt:P577 wdt:P2047 wdt:P31 } ?f ?p ?v }';
+              ' VALUES ?p { wdt:P57 wdt:P58 wdt:P86 wdt:P136 wdt:P179 wdt:P495 wdt:P166 wdt:P1411 wdt:P577 wdt:P2047 wdt:P31 wdt:P4947 wdt:P3383 } ?f ?p ?v }';
           }).then(function (rows) {
             rows.forEach(function (r) {
               var f = films[qid(r[0].iri)]; if (!f) return;
@@ -295,6 +295,11 @@
                 case 'P166': (f.aw || (f.aw = {}))[v.iri] = 1; break;
                 case 'P1411': (f.no || (f.no = {}))[v.iri] = 1; break;
                 case 'P31': var t = qid(v.iri); if (t) f.types[t] = 1; break;
+                case 'P4947': var tm = parseInt(v.s || v.n, 10); if (tm && !f.tmdb) f.tmdb = tm; break;
+                case 'P3383': // affiche du film (fichier libre sur Commons) ; pas P18, souvent une photo d'acteur
+                  var fm = v.iri && /FilePath\/(.+)$/.exec(v.iri);
+                  if (fm && !f.cp) f.cp = decodeURIComponent(fm[1]);
+                  break;
                 default:
                   var id = qid(v.iri); if (!id) return;
                   var key = { P57: 'd', P58: 'w', P86: 'm', P136: 'g', P179: 's', P495: 'c' }[prop];
@@ -484,7 +489,8 @@
         saga,
         f.aw ? Object.keys(f.aw).length : 0,
         f.no ? Object.keys(f.no).length : 0,
-        f.bo || 0
+        f.bo || 0,
+        f.tmdb || 0, f.cp || '', ''
       ]);
     });
 
@@ -510,7 +516,7 @@
       genres: MACRO.map(function (m) { return m[0]; }),
       countries: countries,
       sagas: sagas,
-      // films : [qid, titre, titre anglais, année, durée, popularité, genres[], pays[], réal[], scén[], musique[], casting[], saga, prix, nominations, box-office USD]
+      // films : [qid, titre, titre anglais, année, durée, popularité, genres[], pays[], réal[], scén[], musique[], casting[], saga, prix, nominations, box-office USD, id TMDB, image Commons, affiche TMDB]
       f: fOut,
       // personnes : [qid, nom, description, naissance, décès, popularité, prix, nominations, genre(1 H, 2 F), pays, carte]
       p: pOut

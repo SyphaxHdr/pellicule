@@ -36,6 +36,18 @@ Chaque carte a des **PV, Attaque, Défense, Vitesse** calculés depuis les vraie
 
 Dans le Raid, une équipe gagne +15 % d’attaque par **lien de casting** (un film et quelqu’un qui y a travaillé, ou deux personnes d’un même film) et +10 % si 3 cartes partagent un genre.
 
+## Affiches des films
+
+Comme Kyara qui sert ses cartes en deux tailles (`cards/sm`, `cards/lg`), chaque film a son affiche en petite (`w342`) et grande (`w780`) taille, servie par le CDN de TMDB. Le catalogue ne stocke que le chemin de l’affiche.
+
+1. Crée une clé API gratuite sur https://www.themoviedb.org/settings/api
+2. Ajoute-la au dépôt : `gh secret set TMDB_API_KEY` (ou *Settings → Secrets and variables → Actions*)
+3. Lance `gh workflow run Affiches` : environ 90 000 affiches sont récupérées, commitées, puis le site se republie.
+
+Sans clé, les films avec une affiche libre sur Wikimedia Commons l’affichent quand même, et un joueur peut coller sa propre clé dans *Réglages*. Les personnes n’ont pas de photo (portrait graphique).
+
+« This product uses the TMDB API but is not endorsed or certified by TMDB. »
+
 ## Mettre à jour le catalogue
 
 ```bash
@@ -68,7 +80,7 @@ tests/smoke.cjs       test de fumée Playwright
 ## Limites connues
 
 - Pas de serveur : le marché est simulé et le classement ne compare que tes propres records. Pour un vrai multijoueur, il faudrait un backend (Supabase, Firebase…).
-- Pas d’affiches ni de photos (droits d’auteur) : les visuels des cartes sont générés à partir du genre et du métier.
+- Pas de photos de personnes : leurs cartes ont un portrait graphique.
 - Les données viennent de Wikidata telles quelles : quelques bizarreries sont possibles (dates, genres).
 
 Données : Wikidata, CC0. Pellicule n’est affilié ni à Kyara ni à Wikimedia.

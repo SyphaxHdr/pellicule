@@ -3,12 +3,12 @@
   'use strict';
 
   var RARITIES = [
-    { k: 'C', name: 'Commune', color: '#8d8f96', recycle: 1, points: 1, base: 3 },
-    { k: 'U', name: 'Peu commune', color: '#46c37b', recycle: 1, points: 2, base: 6 },
-    { k: 'R', name: 'Rare', color: '#4b9cff', recycle: 3, points: 5, base: 18 },
-    { k: 'E', name: 'Épique', color: '#b46cff', recycle: 10, points: 15, base: 70 },
-    { k: 'L', name: 'Légendaire', color: '#f2b544', recycle: 40, points: 50, base: 280 },
-    { k: 'M', name: 'Mythique', color: '#ff5fa2', recycle: 150, points: 200, base: 1500 }
+    { k: 'C', name: 'Commune', color: '#b5b1bb', recycle: 1, points: 1, base: 3 },
+    { k: 'U', name: 'Peu commune', color: '#3fbf7f', recycle: 1, points: 2, base: 6 },
+    { k: 'R', name: 'Rare', color: '#4d9bff', recycle: 3, points: 5, base: 18 },
+    { k: 'E', name: 'Épique', color: '#b072ff', recycle: 10, points: 15, base: 70 },
+    { k: 'L', name: 'Légendaire', color: '#f5c518', recycle: 40, points: 50, base: 280 },
+    { k: 'M', name: 'Mythique', color: '#ff4d2e', recycle: 150, points: 200, base: 1500 }
   ];
   // part du catalogue par rareté (du bas vers le haut), comme Kyara : 25/25/25/15/7/3 %
   var SHARES = [0.25, 0.25, 0.25, 0.15, 0.07, 0.03];
@@ -97,7 +97,7 @@
         name: f[1], alt: f[2], year: f[3], dur: f[4], sl: f[5],
         genres: f[6], genre: f[6][0], countries: f[7],
         dir: f[8], wri: f[9], mus: f[10], cast: f[11], saga: f[12],
-        aw: f[13], no: f[14], bo: f[15]
+        aw: f[13], no: f[14], bo: f[15], tmdb: f[16] || 0, commons: f[17] || '', poster: f[18] || ''
       };
       c.score = c.sl + 0.4 * c.aw + 0.1 * c.no;
       c.decade = c.year ? Math.floor(c.year / 10) * 10 : 0;
@@ -290,12 +290,13 @@
     add({ id: 'films', name: 'Films', sub: 'Uniquement des films', glyph: '▶', hue: 8, free: true, group: 'free', filter: function (c) { return c.kind === 'film'; } });
     add({ id: 'acteurs', name: 'Acteurs & actrices', sub: 'Les visages du cinéma', glyph: '★', hue: 330, free: true, group: 'free', filter: function (c) { return c.kind === 'person' && c.role === 'a'; } });
     add({ id: 'realisation', name: 'Réalisation', sub: 'Derrière la caméra', glyph: '◉', hue: 45, free: true, group: 'free', filter: function (c) { return c.kind === 'person' && c.role === 'd'; } });
-    add({ id: 'scenario', name: 'Scénario', sub: 'Les plumes', glyph: '✎', hue: 210, free: true, group: 'free', min: 30, filter: function (c) { return c.kind === 'person' && c.role === 'w'; } });
+    add({ id: 'scenario', name: 'Scénario', sub: 'Les plumes', glyph: '✒', hue: 210, free: true, group: 'free', min: 30, filter: function (c) { return c.kind === 'person' && c.role === 'w'; } });
     add({ id: 'musique', name: 'Musique de film', sub: 'Compositeurs et compositrices', glyph: '♪', hue: 160, free: true, group: 'free', min: 30, filter: function (c) { return c.kind === 'person' && c.role === 'm'; } });
+    var GLYPH = { 'Action': '⚡', 'Comédie': '☺', 'Horreur': '☠', 'Science-fiction': '☄', 'Animation': '✎', 'Drame': '☂', 'Thriller': '⌖', 'Romance': '♥', 'Fantastique': '✧', 'Aventure': '⚓', 'Western': '☼', 'Guerre': '✠', 'Musical': '♫', 'Historique': '⚜', 'Famille': '⌂', 'Documentaire': '◎' };
     var gHue = { 'Action': 18, 'Comédie': 48, 'Horreur': 0, 'Science-fiction': 190, 'Animation': 28, 'Drame': 265, 'Thriller': 220, 'Romance': 345, 'Fantastique': 280, 'Aventure': 140, 'Western': 30, 'Guerre': 90, 'Musical': 300, 'Historique': 35, 'Famille': 195, 'Documentaire': 210 };
     Object.keys(gHue).forEach(function (gname) {
       var gi = G.indexOf(gname); if (gi < 0) return;
-      add({ id: 'g' + gi, name: gname, sub: 'Films et talents du genre', glyph: gname.charAt(0), hue: gHue[gname], free: true, group: 'genre', min: 60, filter: function (c) { return c.genre === gi || (c.kind === 'film' && c.genres.indexOf(gi) >= 0); } });
+      add({ id: 'g' + gi, name: gname, sub: 'Films et talents du genre', glyph: GLYPH[gname] || gname.charAt(0), hue: gHue[gname], free: true, group: 'genre', min: 60, filter: function (c) { return c.genre === gi || (c.kind === 'film' && c.genres.indexOf(gi) >= 0); } });
     });
     [
       [0, 1959, 'Classiques', 'Avant 1960'], [1960, 1979, 'Années 60-70', 'Nouvelle Vague et Nouvel Hollywood'],
@@ -308,7 +309,7 @@
     // édition limitée : sorties récentes
     var Y = new Date().getFullYear();
     add({
-      id: 'saison', name: 'Sorties ' + (Y - 1) + '-' + Y, sub: 'Édition limitée', glyph: '新', hue: 350, free: true, group: 'limited', min: 20,
+      id: 'saison', name: 'Sorties ' + (Y - 1) + '-' + Y, sub: 'Édition limitée', glyph: '✺', hue: 350, free: true, group: 'limited', min: 20,
       until: new Date(Y + 1, 0, 1).getTime(),
       filter: function (c) { return c.kind === 'film' ? c.year >= Y - 1 : c.credits && c.credits.a.concat(c.credits.d).some(function (fi) { return Cat.films[fi].year >= Y - 1; }); }
     });

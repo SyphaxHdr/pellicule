@@ -486,20 +486,48 @@
   }
 
   // ---------------------------------------------------------------- vues
+  var GMETA = {
+    'main': { ico: '♠', c: 'var(--acc)', mode: 'Solo', chip: 'Classé' },
+    'raid': { ico: '⚔', c: 'var(--acc)', mode: 'Solo', chip: 'Combat automatique' },
+    'quel-film': { ico: '?', c: 'var(--E)', mode: 'Solo', chip: '10 films' },
+    'casting': { ico: '★', c: 'var(--gold)', mode: 'Solo', chip: '10 castings' },
+    'populaire': { ico: '♥', c: 'var(--wish)', mode: 'Solo', chip: '6 s par question' },
+    'chrono': { ico: '⧗', c: 'var(--cyan)', mode: 'Solo', chip: '5 manches' },
+    'pellicule21': { ico: '21', c: 'var(--R)', mode: 'Solo', chip: '10 mains' },
+    'memoire': { ico: '▦', c: 'var(--ok)', mode: 'Solo', chip: '8 paires' }
+  };
+  function gtile(g, big) {
+    var m = GMETA[g.id] || { ico: '◈', c: 'var(--acc)', mode: 'Solo', chip: g.tag };
+    var best = S.data.games.best[g.id];
+    return '<a class="gtile' + (big ? ' big' : '') + '" href="#/jouer/' + g.id + '" style="--gc:' + m.c + '"><span class="bgico">' + m.ico + '</span>' +
+      '<span class="ico">' + m.ico + '</span><span class="tags"><span>👤 ' + m.mode + '</span></span>' +
+      '<h3>' + B.esc(g.name) + '</h3><p>' + B.esc(g.desc) + '</p>' +
+      '<div class="foot"><span>' + B.esc(m.chip) + (best ? ' · record ' + B.fmt(best) : '') + '</span><span class="arrow">›</span></div></a>';
+  }
   B.views.games = function (el) {
     el.dataset.title = 'Jouer';
     var d = S.data, b = G.boss(), bc = bossOf(b.week, b.secret);
-    el.innerHTML = '<div class="kicker">MINI-JEUX · <span class="slate">SALLE D’ARCADE</span></div><h1 class="h1">Salle de jeux</h1>' +
-      '<p class="lead">Des petits jeux avec les cartes de tout le catalogue : pas besoin de les avoir pour jouer (sauf le raid libre).</p>' +
-      '<div class="panel row between" style="margin-bottom:22px"><div><div class="kicker">TICKETS D’ARCADE</div><div class="stat-big">' + B.fmt(d.tickets) + ' 🎟</div><div class="small muted">Gagne des tickets en jouant, échange-les contre des boosters.</div></div><button class="btn" id="counter">Ouvrir le comptoir</button></div>' +
-      '<div class="games">' + LIST.map(function (g) {
-        var best = d.games.best[g.id];
-        return '<a class="game" href="#/jouer/' + g.id + '"><span class="tag">' + B.esc(g.tag) + '</span><h3>' + B.esc(g.name) + '</h3><p>' + B.esc(g.desc) + '</p>' + (best ? '<span class="small" style="color:var(--gold2)">Record : ' + B.fmt(best) + '</span>' : '') + '</a>';
-      }).join('') + '</div>' +
+    var today = B.today(), mainDone = d.games.daily['main' + today], raidDone = d.games.daily['raid' + today];
+    var rec = Object.keys(d.games.daily).filter(function (k) { return /^main\d/.test(k); }).sort().reverse().slice(0, 5);
+    var main = LIST[0], raid = LIST[1];
+    el.innerHTML = '<div class="kicker">MINI-JEUX · SALLE D’ARCADE</div><h1 class="h1">Salle de jeux</h1>' +
+      '<p class="lead">Des petits jeux avec les cartes de tout le catalogue : pas besoin de les avoir pour jouer.</p>' +
+      '<div class="ticket-bar"><span class="ico">🎟</span><div><div class="sm mut">Tickets d’arcade</div><b class="mono" style="font-size:20px">' + B.fmt(d.tickets) + '</b></div>' +
+      '<div class="grow sm mut" style="min-width:220px">Gagne des tickets en jouant et échange-les contre des boosters. Rien ne s’achète avec du pop-corn ici.</div><button class="btn acc" id="counter">Ouvrir le comptoir</button></div>' +
+      '<div class="feature">' +
+      '<div class="gtile big" style="--gc:var(--acc)"><span class="bgico">♠</span><span class="ico">♠</span><span class="tags"><span style="border-color:var(--acc);color:var(--acc)">Classé</span><span>' + new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + '</span></span>' +
+      '<div class="grid2" style="align-items:start"><div style="display:grid;gap:10px"><h3>' + B.esc(main.name) + '</h3><p>La même main pour tout le monde, une nouvelle chaque jour. Ton premier score du jour compte au record.</p>' +
+      '<p class="sm">' + (mainDone != null ? 'Ton score du jour : <b class="mono" style="color:var(--gold)">' + B.fmt(mainDone) + '</b>' : 'Pas encore jouée aujourd’hui.') + '</p>' +
+      '<a class="btn acc" href="#/jouer/main" style="justify-self:start">Jouer la main du jour</a></div>' +
+      '<div class="lb"><div class="mut sm">Tes dernières mains du jour</div>' + (rec.length ? rec.map(function (k, i) { return '<div><span>' + (i + 1) + '. ' + k.slice(4) + '</span><b>' + B.fmt(d.games.daily[k]) + '</b></div>'; }).join('') : '<div class="mut">Aucune pour l’instant.</div>') + '<div class="mut sm" style="margin-top:6px">Nouvelle main chaque jour à minuit.</div></div></div></div>' +
+      '<a class="gtile" href="#/jouer/raid" style="--gc:var(--gold)"><span class="bgico">⚔</span><span class="ico">⚔</span><span class="tags"><span style="border-color:var(--gold);color:var(--gold)">Raid du jour</span><span>👤 Solo</span></span>' +
+      '<h3 style="font-size:30px">' + B.esc(raid.name) + '</h3><p>' + B.esc(raid.desc) + '</p><p class="sm">' + (raidDone != null ? 'Raid du jour : <b class="mono" style="color:var(--gold)">' + raidDone + ' pts</b>' : 'Raid du jour pas encore joué.') + '</p>' +
+      '<span class="btn acc" style="align-self:flex-start;margin-top:auto">Jouer !</span></a></div>' +
+      '<h2 class="h2" style="margin-top:40px">Les autres jeux</h2><div class="games">' + LIST.slice(2).map(function (g) { return gtile(g); }).join('') + '</div>' +
       '<section class="section panel boss"><div>' + B.cardHTML(bc, { link: true }) + '</div><div><div class="kicker">' + (b.secret ? '✦ BOSS SECRET' : 'LE BOSS DE LA SEMAINE') + '</div><h2 class="h2">' + B.esc(bc.name) + '</h2>' +
-      (b.done ? '<p><b style="color:var(--green)">Vaincu !</b> Reviens lundi pour un nouveau boss.</p>' :
-        '<p class="muted">Chaque ticket que tu gagnes lui retire un point de vie. ' + (b.secret ? 'Abats-le avant lundi pour gagner un booster doré.' : 'Abats-le avant lundi pour gagner 40 tickets bonus… et réveiller le boss secret.') + '</p>' +
-        '<div class="bar" style="height:12px"><i style="width:' + (b.hp / b.max * 100) + '%;background:linear-gradient(90deg,#ff4d5e,#d7263d)"></i></div><p class="small">' + b.hp + ' / ' + b.max + ' PV · fin dans ' + B.duration(B.nextMonday() - Date.now()) + '</p>') +
+      (b.done ? '<p><b style="color:var(--ok)">Vaincu !</b> Reviens lundi pour un nouveau boss.</p>' :
+        '<p class="mut">Chaque ticket que tu gagnes lui retire un point de vie. ' + (b.secret ? 'Abats-le avant lundi pour gagner un booster doré.' : 'Abats-le avant lundi pour gagner 40 tickets bonus… et réveiller le boss secret.') + '</p>' +
+        '<div class="bar" style="height:12px"><i style="width:' + (b.hp / b.max * 100) + '%"></i></div><p class="sm mono">' + b.hp + ' / ' + b.max + ' PV · fin dans ' + B.duration(B.nextMonday() - Date.now()) + '</p>') +
       '</div></section>';
     B.$('#counter', el).onclick = counter;
   };

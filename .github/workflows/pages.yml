@@ -7,7 +7,7 @@ on:
     branches: [main]
   # un commit fait par le workflow Catalogue ne déclenche pas « push » : on republie quand il se termine
   workflow_run:
-    workflows: [Catalogue]
+    workflows: [Catalogue, Affiches]
     types: [completed]
   workflow_dispatch:
 

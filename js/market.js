@@ -18,6 +18,17 @@
     return Math.max(1, Math.round(c.price * (0.9 + r * 0.2)));
   };
 
+  // historique (simulé, déterministe) des 30 derniers jours, pour la courbe de cote
+  M.history = function (c) {
+    var out = [], base = c.price;
+    for (var i = 29; i >= 0; i--) {
+      var day = new Date(Date.now() - i * 864e5);
+      var r = B.rng(c.id + B.today(day))();
+      out.push(Math.max(1, Math.round(base * (0.88 + r * 0.24))));
+    }
+    return out;
+  };
+
   function randomCard(weights) {
     var x = Math.random(), r = 0, acc = 0;
     for (; r < 6; r++) { acc += weights[r]; if (x < acc) break; }
@@ -255,7 +266,7 @@
   // ---------------------------------------------------------------- dialogues réutilisés par les fiches
   M.sellDialog = function (c) {
     var med = M.median(c);
-    var m = B.modal('<h3 class="h2">Vendre ' + B.esc(c.name) + '</h3><p class="muted">Médiane du jour : <b>' + med + ' 🍿</b>. Commission du marché : 5 %. Tu possèdes ×' + S.count(c.id) + '.</p>' +
+    var m = B.modal('<h3 class="h2">Vendre ' + B.esc(c.name) + '</h3><p class="mut">Médiane du jour : <b>' + med + ' 🍿</b>. Commission du marché : 5 %. Tu possèdes ×' + S.count(c.id) + '.</p>' +
       '<div class="tabs"><button class="on" data-m="sale">Vente directe</button><button data-m="auc">Enchère</button></div>' +
       '<div id="sform"></div>');
     var mode = 'sale';
@@ -282,7 +293,7 @@
   };
   M.orderDialog = function (c) {
     var med = M.median(c);
-    var m = B.modal('<h3 class="h2">Ordre d’achat</h3><p class="muted">' + B.esc(c.name) + ' · médiane <b>' + med + ' 🍿</b>. Le montant est bloqué jusqu’à l’exécution ; tu paies au prix du vendeur et la différence t’est rendue.</p>' +
+    var m = B.modal('<h3 class="h2">Ordre d’achat</h3><p class="mut">' + B.esc(c.name) + ' · médiane <b>' + med + ' 🍿</b>. Le montant est bloqué jusqu’à l’exécution ; tu paies au prix du vendeur et la différence t’est rendue.</p>' +
       '<div class="row"><label>Prix max <input type="number" id="mx" min="1" value="' + med + '" style="width:120px"> 🍿</label><button class="btn" id="go">Placer l’ordre</button></div>');
     B.$('#go', m.el).onclick = function () { if (M.order(c, Math.max(1, Math.round(+B.$('#mx', m.el).value)))) { m.close(); B.toast('Ordre placé'); } };
   };
@@ -293,11 +304,11 @@
   };
   M.auctionCard = function (a) {
     var c = Cat.byId[a.card]; if (!c) return '';
-    var R = Cat.RARITIES[c.rarity];
-    return '<div class="listing" data-auc="' + a.uid + '">' + B.cardHTML(c, { owned: true, link: true, small: true }) +
-      '<div class="row between"><span class="price">' + M.currentBid(a) + ' 🍿</span><span class="small rname" style="--rc:' + R.color + '">' + R.name + '</span></div>' +
-      '<div class="seller">' + (a.lead === 'me' ? '<b style="color:var(--green)">Tu mènes</b>' : a.bids + ' enchères') + ' · fin ' + B.duration(a.end - Date.now()) + '</div>' +
-      '<button class="btn sm" data-bid="' + a.uid + '"' + (a.lead === 'me' ? ' disabled' : '') + '>Enchérir</button></div>';
+    var med = M.median(c), cur = M.currentBid(a), diff = Math.round((cur / med - 1) * 100);
+    return '<div class="listing" data-auc="' + a.uid + '">' + B.cardHTML(c, { link: true }) +
+      '<div class="meta"><span class="kind">Enchère · ' + a.bids + '</span><span class="tm">' + B.duration(a.end - Date.now()) + '</span></div>' +
+      '<div class="row between"><span class="price">' + B.fmt(cur) + ' <span style="font-size:15px">🍿</span></span><button class="btn sm" data-bid="' + a.uid + '"' + (a.lead === 'me' ? ' disabled' : '') + '>Enchérir</button></div>' +
+      '<div class="foot"><span>' + (a.lead === 'me' ? '<b style="color:var(--ok)">Tu mènes</b>' : B.esc(a.seller)) + '</span><span>' + (diff > 0 ? '+' : '') + diff + ' % méd.</span></div></div>';
   };
   M.bindAuctionCards = function (root) {
     B.$$('[data-bid]', root).forEach(function (btn) {
@@ -305,7 +316,7 @@
         var a = mk().auctions.filter(function (x) { return x.uid === btn.dataset.bid; })[0];
         if (!a) return;
         var c = Cat.byId[a.card], min = M.currentBid(a) + M.step(a);
-        var m = B.modal('<h3 class="h2">Enchérir</h3><p class="muted">' + B.esc(c.name) + ' · médiane ' + M.median(c) + ' 🍿 · enchère actuelle ' + M.currentBid(a) + ' 🍿</p>' +
+        var m = B.modal('<h3 class="h2">Enchérir</h3><p class="mut">' + B.esc(c.name) + ' · médiane ' + M.median(c) + ' 🍿 · enchère actuelle ' + M.currentBid(a) + ' 🍿</p>' +
           '<div class="row"><input type="number" id="am" min="' + min + '" value="' + min + '" style="width:130px"> 🍿 <button class="btn" id="go">Enchérir</button></div><p class="small muted">Ta mise est bloquée tant que tu mènes, et rendue si quelqu’un surenchérit.</p>');
         B.$('#go', m.el).onclick = function () { M.bid(a, Math.round(+B.$('#am', m.el).value)); m.close(); B.route(); };
       };
@@ -319,21 +330,21 @@
     if (params[0]) mstate.tab = params[0];
     M.tick();
     var tabs = [['acheter', 'Acheter'], ['vendre', 'Vendre'], ['encheres', 'Enchères'], ['echanges', 'Échanges'], ['activite', 'Mon activité']];
-    el.innerHTML = '<div class="kicker">HÔTEL DES VENTES · <span class="slate">LE MARCHÉ</span></div><h1 class="h1">Le marché</h1>' +
-      '<p class="lead">Les autres collectionneurs du marché sont simulés : leurs annonces changent toutes les 3 heures et ils achètent tes cartes si le prix est juste. Les échanges par code, eux, se font avec de vrais amis.</p>' +
-      '<div class="tabs">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (t[0] === mstate.tab ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="mb"></div>';
+    el.innerHTML = '<div class="page-head"><div><div class="kicker">HÔTEL DES VENTES · MARCHÉ</div><h1 class="h1">Le marché</h1></div></div>' +
+      '<p class="mut" style="margin:-8px 0 18px;max-width:760px">Les vendeurs et enchérisseurs sont simulés : leurs annonces changent toutes les 3 heures et ils achètent tes cartes si le prix est juste. Les échanges par code, eux, se font avec de vrais amis.</p>' +
+      '<div class="tabs">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (t[0] === mstate.tab ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="mb"></div>' +
+      '<a class="fab" href="#/marche/echanges">💬 Comptoir</a>';
+    B.onLeave(function () { var f = document.querySelector('.fab'); if (f) f.remove(); });
     B.$$('.tabs button', el).forEach(function (b) { b.onclick = function () { location.hash = '#/marche/' + b.dataset.t; }; });
     var box = B.$('#mb', el);
     ({ acheter: buyTab, vendre: sellTab, encheres: aucTab, echanges: tradeTab, activite: actTab }[mstate.tab] || buyTab)(box);
   };
 
   function filters(box, onChange, extra) {
-    var html = '<div class="row" style="margin-bottom:14px"><input type="search" class="search" id="mq" placeholder="Rechercher une carte…" value="' + B.esc(mstate.q) + '">' +
-      '<button class="chip' + (mstate.r < 0 ? ' on' : '') + '" data-r="-1">Toutes</button>' +
-      Cat.RARITIES.map(function (R, i) { return '<button class="chip' + (mstate.r === i ? ' on' : '') + '" data-r="' + i + '"><span class="rb" style="--rc:' + R.color + '">' + R.k + '</span></button>'; }).join('') + (extra || '') + '</div><div id="mlist"></div>';
-    box.innerHTML = html;
+    box.innerHTML = '<div class="toolbar"><label class="search"><input type="search" id="mq" placeholder="Rechercher une carte…" value="' + B.esc(mstate.q) + '"></label>' +
+      B.rdots(mstate.r) + (extra || '') + '</div><div id="mlist"></div>';
     var q = B.$('#mq', box); q.oninput = function () { mstate.q = q.value; onChange(); };
-    B.$$('[data-r]', box).forEach(function (b) { b.onclick = function () { mstate.r = +b.dataset.r; B.$$('[data-r]', box).forEach(function (x) { x.classList.toggle('on', x === b); }); onChange(); }; });
+    B.$$('.rdots [data-r]', box).forEach(function (b) { b.onclick = function () { mstate.r = +b.dataset.r; B.$$('.rdots [data-r]', box).forEach(function (x) { x.classList.toggle('on', x === b); }); onChange(); }; });
   }
   function match(c) {
     if (mstate.r >= 0 && c.rarity !== mstate.r) return false;
@@ -353,13 +364,14 @@
         return a.price - b.price;
       });
       var l = B.$('#mlist', box);
-      l.innerHTML = ls.length ? '<div class="market-grid">' + ls.map(function (x) {
-        var c = Cat.byId[x.card], med = M.median(c), deal = x.price < med * 0.9;
-        return '<div class="listing">' + B.cardHTML(c, { owned: true, link: true, small: true }) +
-          '<div class="row between"><span class="price">' + x.price + ' 🍿</span>' + (deal ? '<span class="chip on" style="padding:2px 8px">Bonne affaire</span>' : '<span class="small muted">méd. ' + med + '</span>') + '</div>' +
-          '<div class="seller">' + B.esc(x.seller) + ' · ' + (S.owned(c.id) ? 'tu l’as ×' + S.count(c.id) : '<b style="color:var(--gold2)">te manque</b>') + '</div>' +
-          '<button class="btn sm" data-buy="' + x.uid + '">Acheter</button></div>';
-      }).join('') + '</div>' : '<div class="empty">Aucune annonce ne correspond.</div>';
+      l.innerHTML = '<div class="count-line">' + B.fmt(ls.length) + ' annonces</div>' + (ls.length ? '<div class="market-grid">' + ls.map(function (x) {
+        var c = Cat.byId[x.card], med = M.median(c), diff = Math.round((x.price / med - 1) * 100);
+        return '<div class="listing">' + B.cardHTML(c, { link: true }) +
+          '<div class="meta"><span class="kind">Prix fixe</span><span class="tm">' + B.duration(x.exp - Date.now()) + '</span></div>' +
+          '<div class="row between"><span class="price">' + B.fmt(x.price) + ' <span style="font-size:15px">🍿</span></span><button class="btn sm" data-buy="' + x.uid + '">Acheter</button></div>' +
+          '<div class="foot"><span>' + B.esc(x.seller) + '</span><span class="' + (diff < 0 ? 'good' : '') + '">' + (diff > 0 ? '+' : '') + diff + ' % méd.</span></div>' +
+          (S.owned(c.id) ? '' : '<div class="sm" style="color:var(--gold);font-weight:700">Te manque</div>') + '</div>';
+      }).join('') + '</div>' : '<div class="empty">Aucune annonce ne correspond.</div>');
       B.$$('[data-buy]', l).forEach(function (b) {
         b.onclick = function () {
           var x = mk().listings.filter(function (y) { return y.uid === b.dataset.buy; })[0];
@@ -389,15 +401,15 @@
 
   function aucTab(box) {
     var as = mk().auctions.filter(function (a) { return a.end > Date.now(); }).sort(function (a, b) { return a.end - b.end; });
-    box.innerHTML = '<p class="muted">Les enchères montent au fil du temps. Mise au-dessus de ce que les autres sont prêts à payer pour l’emporter.</p><div class="market-grid">' + as.map(M.auctionCard).join('') + '</div>';
+    box.innerHTML = '<p class="mut">Les enchères montent au fil du temps. Mise au-dessus de ce que les autres sont prêts à payer pour l’emporter.</p><div class="market-grid">' + as.map(M.auctionCard).join('') + '</div>';
     M.bindAuctionCards(box);
     B.every(1000, function () {
       B.$$('[data-auc]', box).forEach(function (n) {
         var a = mk().auctions.filter(function (x) { return x.uid === n.dataset.auc; })[0];
         if (!a) return;
-        var s = B.$('.seller', n), p = B.$('.price', n);
-        if (s) s.innerHTML = (a.lead === 'me' ? '<b style="color:var(--green)">Tu mènes</b>' : a.bids + ' enchères') + ' · fin ' + B.duration(a.end - Date.now());
-        if (p) p.textContent = M.currentBid(a) + ' 🍿';
+        var t = B.$('.tm', n), p = B.$('.price', n);
+        if (t) t.textContent = B.duration(a.end - Date.now());
+        if (p) p.innerHTML = B.fmt(M.currentBid(a)) + ' <span style="font-size:15px">🍿</span>';
       });
     });
   }
@@ -431,7 +443,7 @@
       });
     }
     function bask() {
-      B.$('#tbasket', box).innerHTML = basket.length ? 'À envoyer : ' + basket.map(function (id, i) { return '<span class="chip" data-rm="' + i + '">' + B.esc(Cat.byId[id].name) + ' ×</span>'; }).join(' ') : '<span class="muted">Aucune carte choisie.</span>';
+      B.$('#tbasket', box).innerHTML = basket.length ? 'À envoyer : ' + basket.map(function (id, i) { return '<span class="chip" data-rm="' + i + '">' + B.esc(Cat.byId[id].name) + ' ×</span>'; }).join(' ') : '<span class="mut">Aucune carte choisie.</span>';
       B.$$('[data-rm]', box).forEach(function (c) { c.onclick = function () { basket.splice(+c.dataset.rm, 1); bask(); }; });
     }
     tq.oninput = results; results(); bask();
@@ -464,9 +476,9 @@
     var leads = m.auctions.filter(function (a) { return a.lead === 'me'; }).map(function (a) {
       var c = Cat.byId[a.card]; return c ? '<tr><td>' + B.esc(c.name) + '</td><td>Tu mènes avec ' + a.mine + ' 🍿 · fin ' + B.duration(a.end - now) + '</td><td></td></tr>' : '';
     }).join('');
-    box.innerHTML = '<div class="panel"><h3 class="h3">Mes annonces & enchères</h3>' + (rows || leads ? '<table class="table">' + rows + leads + '</table>' : '<p class="muted">Rien en cours.</p>') + '</div>' +
-      '<div class="panel" style="margin-top:14px"><h3 class="h3">Mes ordres d’achat</h3>' + (ords ? '<table class="table">' + ords + '</table>' : '<p class="muted">Aucun ordre. Place-en un depuis la fiche d’une carte.</p>') + '</div>' +
-      '<div class="panel" style="margin-top:14px"><h3 class="h3">Historique</h3>' + (m.history.length ? m.history.slice(0, 40).map(function (h) { return '<div class="small"><span class="dim">' + B.ago(h.t) + '</span> · ' + B.esc(h.text) + '</div>'; }).join('') : '<p class="muted">Pas encore d’historique.</p>') + '</div>';
+    box.innerHTML = '<div class="panel"><h3 class="h3">Mes annonces & enchères</h3>' + (rows || leads ? '<table class="table">' + rows + leads + '</table>' : '<p class="mut">Rien en cours.</p>') + '</div>' +
+      '<div class="panel" style="margin-top:14px"><h3 class="h3">Mes ordres d’achat</h3>' + (ords ? '<table class="table">' + ords + '</table>' : '<p class="mut">Aucun ordre. Place-en un depuis la fiche d’une carte.</p>') + '</div>' +
+      '<div class="panel" style="margin-top:14px"><h3 class="h3">Historique</h3>' + (m.history.length ? m.history.slice(0, 40).map(function (h) { return '<div class="small"><span class="dim">' + B.ago(h.t) + '</span> · ' + B.esc(h.text) + '</div>'; }).join('') : '<p class="mut">Pas encore d’historique.</p>') + '</div>';
     B.$$('[data-cancel]', box).forEach(function (b) { b.onclick = function () { M.cancel(m.mine.filter(function (x) { return x.uid === b.dataset.cancel; })[0]); B.route(); }; });
     B.$$('[data-co]', box).forEach(function (b) { b.onclick = function () { M.cancelOrder(m.orders.filter(function (x) { return x.uid === b.dataset.co; })[0]); B.route(); }; });
   }

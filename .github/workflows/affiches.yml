@@ -1,0 +1,45 @@
+# Récupère le chemin des affiches TMDB de chaque film (à la main, ou après chaque mise à jour du catalogue).
+# Prérequis : secret du dépôt TMDB_API_KEY (Settings → Secrets and variables → Actions).
+name: Affiches
+
+on:
+  workflow_dispatch:
+    inputs:
+      tout:
+        description: 'Revérifier toutes les affiches (sinon seulement celles qui manquent)'
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: [Catalogue]
+    types: [completed]
+
+permissions:
+  contents: write
+
+jobs:
+  affiches:
+    name: affiches
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Installer Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - name: Récupérer les affiches sur TMDB
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: node tools/fetch-posters.cjs ${{ github.event.inputs.tout == 'true' && '--all' || '' }}
+
+      - name: Commit si le catalogue a changé
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase --autostash || true
+          git add data/catalog.js
+          git diff --cached --quiet || git commit -m "chore: affiches TMDB mises à jour"
+          git push
